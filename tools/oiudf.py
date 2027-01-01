@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""Reference parser, validator, and Mozc converter for OIUDF v0.1-draft.
+"""Strict canonical parser, validator, and formatter for OIUDF v0.2-draft.
 
+Reads and writes ONLY canonical OIUDF files (requires #@oiudf).
+Supports #@oiudf-requires and #@oiudf-recommends version negotiation.
+For legacy IME dictionary formats (Mozc, MS-IME, Gboard), use convert.py.
 Standard library only (Python 3.10+). Licensed under CC0 1.0 Universal.
 """
 
@@ -15,111 +18,134 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-STANDARD_DIRECTIVES = {"oiudf", "name", "description", "license", "updated"}
+SUPPORTED_MAJOR = 0
+SUPPORTED_MINOR = 2
+PARSER_VERSION = (SUPPORTED_MAJOR, SUPPORTED_MINOR)
+
+CANONICAL_DIRECTIVE_ORDER = (
+    "oiudf",
+    "oiudf-requires",
+    "oiudf-recommends",
+    "id",
+    "name",
+    "version",
+    "lang",
+    "description",
+    "author",
+    "url",
+    "license",
+    "updated",
+)
+STANDARD_DIRECTIVES = set(CANONICAL_DIRECTIVE_ORDER)
+VERSION_DIRECTIVES = {"oiudf", "oiudf-requires", "oiudf-recommends"}
+
 DIRECTIVE_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
-FLAG_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
+VENDOR_KEY_RE = re.compile(r"^x-[a-z0-9]+-[a-z0-9_-]+$")
+BCP47_RE = re.compile(r"^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
+VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)$")
+POS_SYNTAX_RE = re.compile(r"^[a-z0-9-]+(:[a-z0-9-]+)*$")
+ASCII_DIGITS_RE = re.compile(r"^[0-9]+$")
 
-GODAN_ENDING_TO_ROW = {
-    "う": "ワ行",
-    "く": "カ行",
-    "ぐ": "ガ行",
-    "す": "サ行",
-    "つ": "タ行",
-    "ぬ": "ナ行",
-    "ぶ": "バ行",
-    "む": "マ行",
-    "る": "ラ行",
+STANDARD_POS_ROOTS = {
+    "noun",
+    "pronoun",
+    "proper",
+    "verb",
+    "adjective",
+    "adverb",
+    "prenominal",
+    "conjunction",
+    "interjection",
+    "particle",
+    "prefix",
+    "suffix",
+    "symbol",
+    "snippet",
 }
 
-GODAN_ROW_TO_ENDING = {v: k for k, v in GODAN_ENDING_TO_ROW.items()}
-GODAN_ROW_TO_ENDING["カ行促音便"] = "く"
-GODAN_ROW_TO_ENDING["ワ行ウ音便"] = "う"
-
-POS_ALIASES = {
-    "人名": "固有名詞:人名",
-    "姓": "固有名詞:人名:姓",
-    "名": "固有名詞:人名:名",
-    "地名": "固有名詞:地名",
-    "組織": "固有名詞:組織",
-    "名詞サ変": "名詞:サ変",
-    "サ変名詞": "名詞:サ変",
-    "さ変名詞": "名詞:サ変",
-    "名詞形動": "名詞:形動",
-    "形容動詞": "名詞:形動",
-    "形動": "名詞:形動",
-    "形動名詞": "名詞:形動",
-    "副詞可能": "名詞:副詞的",
-    "単漢字": "名詞:単漢字",
-    "動詞ワ行五段": "動詞:五段:ワ行",
-    "動詞カ行五段": "動詞:五段:カ行",
-    "動詞ガ行五段": "動詞:五段:ガ行",
-    "動詞サ行五段": "動詞:五段:サ行",
-    "動詞タ行五段": "動詞:五段:タ行",
-    "動詞ナ行五段": "動詞:五段:ナ行",
-    "動詞バ行五段": "動詞:五段:バ行",
-    "動詞マ行五段": "動詞:五段:マ行",
-    "動詞ラ行五段": "動詞:五段:ラ行",
-    "動詞一段": "動詞:一段",
-    "動詞カ変": "動詞:カ変",
-    "動詞サ変": "動詞:サ変",
-    "接尾一般": "接尾語:一般",
-    "接尾人名": "接尾語:人名",
-    "接尾地名": "接尾語:地名",
-    "助数詞": "接尾語:助数詞",
-    "顔文字": "記号:顔文字",
-    "慣用句": "短縮よみ",
-    "品詞なし": "名詞",
+STANDARD_POS_SET = {
+    "noun",
+    "noun:sahen",
+    "noun:adjectival",
+    "noun:adverbial",
+    "noun:number",
+    "noun:alphabet",
+    "noun:single-kanji",
+    "pronoun",
+    "proper",
+    "proper:person",
+    "proper:person:surname",
+    "proper:person:given",
+    "proper:place",
+    "proper:org",
+    "verb",
+    "verb:ichidan",
+    "verb:godan:wa",
+    "verb:godan:wa-uonbin",
+    "verb:godan:ka",
+    "verb:godan:ka-sokuon",
+    "verb:godan:ga",
+    "verb:godan:sa",
+    "verb:godan:ta",
+    "verb:godan:na",
+    "verb:godan:ba",
+    "verb:godan:ma",
+    "verb:godan:ra",
+    "verb:sahen",
+    "verb:zuru",
+    "verb:kahen",
+    "adjective",
+    "adverb",
+    "prenominal",
+    "conjunction",
+    "interjection",
+    "particle",
+    "particle:sentence-ending",
+    "prefix",
+    "prefix:person",
+    "prefix:place",
+    "prefix:number",
+    "suffix",
+    "suffix:general",
+    "suffix:person",
+    "suffix:place",
+    "suffix:counter",
+    "symbol",
+    "symbol:kaomoji",
+    "symbol:emoji",
+    "symbol:punctuation",
+    "snippet",
 }
 
-MOZC_POS_MAP = {
-    "名詞": "名詞",
-    "名詞:サ変": "名詞サ変",
-    "名詞:形動": "名詞形動",
-    "名詞:副詞的": "副詞可能",
-    "名詞:単漢字": "単漢字",
-    "固有名詞": "固有名詞",
-    "固有名詞:人名": "人名",
-    "固有名詞:人名:姓": "姓",
-    "固有名詞:人名:名": "名",
-    "固有名詞:地名": "地名",
-    "固有名詞:組織": "組織",
-    "動詞:五段:ワ行": "動詞ワ行五段",
-    "動詞:五段:ワ行ウ音便": "動詞ワ行五段",
-    "動詞:五段:カ行": "動詞カ行五段",
-    "動詞:五段:カ行促音便": "動詞カ行五段",
-    "動詞:五段:ガ行": "動詞ガ行五段",
-    "動詞:五段:サ行": "動詞サ行五段",
-    "動詞:五段:タ行": "動詞タ行五段",
-    "動詞:五段:ナ行": "動詞ナ行五段",
-    "動詞:五段:バ行": "動詞バ行五段",
-    "動詞:五段:マ行": "動詞マ行五段",
-    "動詞:五段:ラ行": "動詞ラ行五段",
-    "動詞:一段": "動詞一段",
-    "動詞:サ変": "動詞サ変",
-    "動詞:カ変": "動詞カ変",
-    "形容詞": "形容詞",
-    "副詞": "副詞",
-    "連体詞": "連体詞",
-    "接続詞": "接続詞",
-    "感動詞": "感動詞",
-    "接頭語": "接頭語",
-    "接尾語": "接尾一般",
-    "接尾語:一般": "接尾一般",
-    "接尾語:人名": "接尾人名",
-    "接尾語:地名": "接尾地名",
-    "接尾語:助数詞": "助数詞",
-    "記号": "記号",
-    "記号:顔文字": "顔文字",
-    "記号:絵文字": "記号",
-    "短縮よみ": "短縮よみ",
+JA_VERB_ENDINGS: dict[str, tuple[str, str]] = {
+    "verb:ichidan": ("る", "ル"),
+    "verb:godan:wa": ("う", "ウ"),
+    "verb:godan:wa-uonbin": ("う", "ウ"),
+    "verb:godan:ka": ("く", "ク"),
+    "verb:godan:ka-sokuon": ("く", "ク"),
+    "verb:godan:ga": ("ぐ", "グ"),
+    "verb:godan:sa": ("す", "ス"),
+    "verb:godan:ta": ("つ", "ツ"),
+    "verb:godan:na": ("ぬ", "ヌ"),
+    "verb:godan:ba": ("ぶ", "ブ"),
+    "verb:godan:ma": ("む", "ム"),
+    "verb:godan:ra": ("る", "ル"),
 }
+
+
+class OiudfFormatError(ValueError):
+    """Raised when a file is not a valid OIUDF document (encoding, header, version)."""
+
+
+class FieldSyntaxError(ValueError):
+    """Raised on row-level syntax or validation errors."""
 
 
 @dataclass
 class Entry:
     reading: str
     word: str
-    pos: str = "名詞"
+    pos: str = "noun"
     comment: str = ""
     flags: dict[str, Any] = field(default_factory=dict)
 
@@ -138,6 +164,9 @@ class WarningMessage:
     line: int
     message: str
 
+    def to_dict(self) -> dict[str, Any]:
+        return {"line": self.line, "message": self.message}
+
 
 @dataclass
 class Document:
@@ -153,42 +182,53 @@ class Document:
         }
 
 
-def read_text_auto(path: Path) -> str:
-    raw = path.read_bytes()
-    if raw.startswith(b"\xff\xfe"):
-        return raw.decode("utf-16")
-    if raw.startswith(b"\xef\xbb\xbf"):
-        return raw.decode("utf-8-sig")
-    return raw.decode("utf-8")
+def normalize_nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
+
+
+def decode_utf8_strict(raw: bytes) -> str:
+    """Decode strict UTF-8 bytes and strip an optional leading UTF-8 BOM."""
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise OiudfFormatError(f"Invalid UTF-8 byte sequence: {exc}") from exc
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text
+
+
+def read_oiudf_file(path: Path) -> Document:
+    return parse_oiudf_bytes(path.read_bytes())
+
+
+def parse_oiudf_bytes(raw: bytes) -> Document:
+    return parse_oiudf(decode_utf8_strict(raw))
 
 
 def unescape_field(text: str) -> str:
+    """Strictly unescape reading, word, or comment columns."""
     out: list[str] = []
     i = 0
     n = len(text)
     while i < n:
         ch = text[i]
-        if ch == "\\" and i + 1 < n:
+        if ch == "\\":
+            if i + 1 >= n:
+                raise FieldSyntaxError("列末尾にエスケープされていない単独の '\\' があります")
             nxt = text[i + 1]
             if nxt == "t":
                 out.append("\t")
-                i += 2
             elif nxt == "n":
                 out.append("\n")
-                i += 2
             elif nxt == "r":
                 out.append("\r")
-                i += 2
             elif nxt == "\\":
                 out.append("\\")
-                i += 2
             elif nxt == "#":
                 out.append("#")
-                i += 2
             else:
-                out.append("\\")
-                out.append(nxt)
-                i += 2
+                raise FieldSyntaxError(f"未定義のエスケープシーケンス '\\{nxt}' です")
+            i += 2
         else:
             out.append(ch)
             i += 1
@@ -207,269 +247,473 @@ def escape_field(text: str, *, is_reading: bool = False) -> str:
     return escaped
 
 
-def _normalize_nfc(text: str) -> str:
-    return unicodedata.normalize("NFC", text)
-
-
-def _is_blank_non_tab_line(line: str) -> bool:
-    if line == "":
-        return True
-    return all(ch in (" ", "\u3000") for ch in line)
-
-
-def _parse_flags(raw_flags: str, extra_flags: dict[str, Any]) -> dict[str, Any]:
-    flags: dict[str, Any] = dict(extra_flags)
-    if raw_flags:
-        for token in raw_flags.split(","):
-            if not token:
-                continue
-            if "=" in token:
-                key, value = token.split("=", 1)
-                if FLAG_KEY_RE.match(key):
-                    flags[key] = value
+def split_unescaped_commas(raw_flags: str) -> list[str]:
+    tokens: list[str] = []
+    buf: list[str] = []
+    i = 0
+    n = len(raw_flags)
+    while i < n:
+        ch = raw_flags[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                buf.append(ch)
+                i += 1
             else:
-                if FLAG_KEY_RE.match(token):
-                    flags[token] = True
+                buf.append(ch)
+                buf.append(raw_flags[i + 1])
+                i += 2
+        elif ch == ",":
+            tokens.append("".join(buf))
+            buf = []
+            i += 1
+        else:
+            buf.append(ch)
+            i += 1
+    tokens.append("".join(buf))
+    return tokens
 
-    if flags.get("suppress") is True:
-        flags.pop("suggest_only", None)
-        flags.pop("priority", None)
+
+def unescape_flag_value(raw_val: str) -> str:
+    out: list[str] = []
+    i = 0
+    n = len(raw_val)
+    while i < n:
+        ch = raw_val[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                raise FieldSyntaxError("フラグ値の末尾に単独の '\\' があります")
+            nxt = raw_val[i + 1]
+            if nxt == ",":
+                out.append(",")
+            elif nxt == "\\":
+                out.append("\\")
+            elif nxt == "t":
+                out.append("\t")
+            elif nxt == "n":
+                out.append("\n")
+            elif nxt == "r":
+                out.append("\r")
+            else:
+                raise FieldSyntaxError(f"フラグ値内の未定義エスケープ '\\{nxt}' です")
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def escape_flag_value(val: str) -> str:
+    return (
+        val.replace("\\", "\\\\")
+        .replace(",", "\\,")
+        .replace("\t", "\\t")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+    )
+
+
+def _is_blank_line(line: str) -> bool:
+    return line == "" or all(ch in (" ", "\u3000") for ch in line)
+
+
+def _parse_version_tuple(raw_value: str, key: str, line_no: int) -> tuple[int, int]:
+    core = raw_value.split("-", 1)[0]
+    m = VERSION_RE.match(core)
+    if not m:
+        raise OiudfFormatError(f"Invalid #@{key} version syntax at line {line_no}: '{raw_value}'")
+    return int(m.group(1)), int(m.group(2))
+
+
+def _finalize_header(
+    raw_directives: list[tuple[int, str, str]],
+    doc: Document,
+) -> bool:
+    """Validate header directives and return True if forward-compat mode is active.
+
+    Forward-compat mode is active when requires <= PARSER_VERSION < recommends.
+    """
+    ver_tuples: dict[str, tuple[int, int]] = {}
+    for line_no, key, value in raw_directives:
+        if key in VERSION_DIRECTIVES:
+            vt = _parse_version_tuple(value, key, line_no)
+            if key in ver_tuples:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
+                )
+            ver_tuples[key] = vt
+            doc.directives[key] = f"{vt[0]}.{vt[1]}"
+
+    if "oiudf" not in ver_tuples:
+        raise OiudfFormatError("Missing required #@oiudf header directive")
+
+    oiudf_ver = ver_tuples["oiudf"]
+    req_ver = ver_tuples.get(
+        "oiudf-requires",
+        oiudf_ver if oiudf_ver[0] == 0 else (oiudf_ver[0], 0),
+    )
+    rec_ver = ver_tuples.get("oiudf-recommends", oiudf_ver)
+
+    if req_ver[0] != oiudf_ver[0] or rec_ver[0] != oiudf_ver[0]:
+        raise OiudfFormatError(
+            f"Major version mismatch among #@oiudf ({oiudf_ver}), "
+            f"#@oiudf-requires ({req_ver}), #@oiudf-recommends ({rec_ver})"
+        )
+    if not (req_ver <= rec_ver <= oiudf_ver):
+        raise OiudfFormatError(
+            f"Invalid version ordering: requires {req_ver} <= recommends {rec_ver} <= oiudf {oiudf_ver} must hold"
+        )
+    if PARSER_VERSION[0] != req_ver[0] or PARSER_VERSION < req_ver:
+        raise OiudfFormatError(
+            f"Unsupported OIUDF version: file requires {req_ver[0]}.{req_ver[1]}, "
+            f"parser supports {SUPPORTED_MAJOR}.{SUPPORTED_MINOR}"
+        )
+    if oiudf_ver[0] == 0 and oiudf_ver < PARSER_VERSION:
+        raise OiudfFormatError(
+            f"Incompatible older draft version {oiudf_ver[0]}.{oiudf_ver[1]} "
+            f"(parser supports {SUPPORTED_MAJOR}.{SUPPORTED_MINOR})"
+        )
+
+    forward_compat = PARSER_VERSION < rec_ver
+
+    for line_no, key, value in raw_directives:
+        if key in VERSION_DIRECTIVES:
+            continue
+        if not DIRECTIVE_KEY_RE.match(key):
+            raise OiudfFormatError(f"Invalid directive key syntax at line {line_no}: '#@{key}'")
+
+        if key in STANDARD_DIRECTIVES:
+            norm_val = normalize_nfc(value)
+            if key == "lang" and (not norm_val or not BCP47_RE.match(norm_val)):
+                doc.warnings.append(
+                    WarningMessage(line_no, f"不正な #@lang 値 '{norm_val}' を無視しました")
+                )
+                continue
+            if key in doc.directives:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
+                )
+            doc.directives[key] = norm_val
+        elif key.startswith("x-"):
+            if not VENDOR_KEY_RE.match(key):
+                raise OiudfFormatError(
+                    f"Invalid vendor directive key at line {line_no}: '#@{key}'"
+                )
+            if key in doc.directives:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
+                )
+            doc.directives[key] = normalize_nfc(value)
+        else:
+            if forward_compat:
+                doc.warnings.append(
+                    WarningMessage(
+                        line_no, f"未知のディレクティブ '#@{key}' を互換モードで無視しました"
+                    )
+                )
+            else:
+                raise OiudfFormatError(
+                    f"Unknown standard directive '#@{key}' at line {line_no} "
+                    f"(parser {SUPPORTED_MAJOR}.{SUPPORTED_MINOR} >= recommends {rec_ver[0]}.{rec_ver[1]})"
+                )
+
+    return forward_compat
+
+
+def _validate_pos(
+    pos: str,
+    reading: str,
+    line_no: int,
+    warnings: list[WarningMessage],
+    *,
+    forward_compat: bool,
+) -> str:
+    if not POS_SYNTAX_RE.match(pos):
+        raise FieldSyntaxError(f"不正な品詞識別子構文です: '{pos}'")
+    root = pos.split(":", 1)[0]
+    if root not in STANDARD_POS_ROOTS:
+        raise FieldSyntaxError(f"未知のルート品詞です: '{pos}'")
+    if pos == "verb:godan":
+        raise FieldSyntaxError("'verb:godan' には第3階層の活用行（例: verb:godan:ra）が必須です")
+    if pos not in STANDARD_POS_SET:
+        if forward_compat:
+            warnings.append(
+                WarningMessage(line_no, f"未知の細分類品詞 '{pos}' を互換モードで保持します")
+            )
+        else:
+            raise FieldSyntaxError(f"標準一覧にない細分類品詞です: '{pos}'")
+    if pos in JA_VERB_ENDINGS:
+        expected_endings = JA_VERB_ENDINGS[pos]
+        if not reading or reading[-1] not in expected_endings:
+            raise FieldSyntaxError(
+                f"品詞 '{pos}' の終止形語尾 {expected_endings} と reading '{reading}' が一致しません"
+            )
+    return pos
+
+
+def _parse_flags(
+    raw_flags: str,
+    line_no: int,
+    warnings: list[WarningMessage],
+    *,
+    forward_compat: bool,
+) -> dict[str, Any]:
+    if raw_flags == "":
+        return {}
+
+    tokens = split_unescaped_commas(raw_flags)
+    flags: dict[str, Any] = {}
+    seen_keys: set[str] = set()
+
+    for token in tokens:
+        if token == "":
+            raise FieldSyntaxError("flags 列に空要素（連続または末尾のカンマ）があります")
+
+        if "=" in token:
+            key, raw_val = token.split("=", 1)
+            has_eq = True
+        else:
+            key, raw_val = token, ""
+            has_eq = False
+
+        if not DIRECTIVE_KEY_RE.match(key):
+            raise FieldSyntaxError(f"不正なフラグキー構文です: '{key}'")
+
+        is_standard = key in {"suppress", "suggest_only", "cost", "lang", "tag"}
+        is_vendor = bool(VENDOR_KEY_RE.match(key))
+        if not is_standard and not is_vendor:
+            if not key.startswith("x-") and forward_compat:
+                warnings.append(
+                    WarningMessage(line_no, f"未知のフラグ '{key}' を互換モードで無視しました")
+                )
+                continue
+            raise FieldSyntaxError(f"未知または不正なフラグキーです: '{key}'")
+
+        val = normalize_nfc(unescape_flag_value(raw_val)) if has_eq else ""
+
+        if key in seen_keys:
+            warnings.append(
+                WarningMessage(line_no, f"同一行内で重複したフラグ '{key}' を後勝ちで上書きしました")
+            )
+        seen_keys.add(key)
+
+        if key in {"suppress", "suggest_only"}:
+            if not has_eq or val == "true":
+                flags[key] = True
+            elif val == "false":
+                flags.pop(key, None)
+            else:
+                raise FieldSyntaxError(f"真偽値フラグ '{key}' の値が不正です: '{val}'")
+        elif key == "cost":
+            if not has_eq or not ASCII_DIGITS_RE.match(val):
+                raise FieldSyntaxError(f"cost フラグには 0..10000 の整数が必要です: '{token}'")
+            cost_val = int(val)
+            if not (0 <= cost_val <= 10000):
+                raise FieldSyntaxError(f"cost フラグが範囲外（0..10000）です: {cost_val}")
+            flags["cost"] = cost_val
+        elif key == "lang":
+            if not has_eq or not BCP47_RE.match(val):
+                raise FieldSyntaxError(f"lang フラグの BCP 47 言語タグが不正です: '{val}'")
+            flags["lang"] = val
+        elif key == "tag":
+            if not has_eq or val == "":
+                raise FieldSyntaxError("tag フラグには非空の値が必要です")
+            flags["tag"] = val
+        else:
+            flags[key] = val if has_eq else True
 
     return flags
 
 
-def _normalize_pos_and_conjugation(
-    raw_pos: str,
-    reading: str,
-    line_no: int,
-    warnings: list[WarningMessage],
-) -> tuple[str, dict[str, Any]]:
-    extra_flags: dict[str, Any] = {}
-    pos = raw_pos if raw_pos else "名詞"
-
-    if pos == "抑制単語":
-        return "名詞", {"suppress": True}
-    if pos == "サジェストのみ":
-        return "名詞", {"suggest_only": True}
-
-    pos = POS_ALIASES.get(pos, pos)
-
-    if pos == "動詞:五段":
-        if reading and reading[-1] in GODAN_ENDING_TO_ROW:
-            pos = f"動詞:五段:{GODAN_ENDING_TO_ROW[reading[-1]]}"
-        else:
-            warnings.append(
-                WarningMessage(
-                    line_no,
-                    f"動詞:五段 の終止形語尾と reading '{reading}' が整合しないため 名詞 へフォールバックしました",
-                )
-            )
-            return "名詞", extra_flags
-    elif pos.startswith("動詞:五段:"):
-        row = pos.split(":", 2)[2]
-        expected = GODAN_ROW_TO_ENDING.get(row)
-        if expected and (not reading or reading[-1] != expected):
-            warnings.append(
-                WarningMessage(
-                    line_no,
-                    f"{pos} の終止形語尾 '{expected}' と reading '{reading}' が整合しないため 名詞 へフォールバックしました",
-                )
-            )
-            return "名詞", extra_flags
-    elif pos == "動詞:一段":
-        if not reading or not reading.endswith("る"):
-            warnings.append(
-                WarningMessage(
-                    line_no,
-                    f"動詞:一段 の終止形語尾 'る' と reading '{reading}' が整合しないため 名詞 へフォールバックしました",
-                )
-            )
-            return "名詞", extra_flags
-    elif pos == "形容詞":
-        if not reading or not reading.endswith("い"):
-            warnings.append(
-                WarningMessage(
-                    line_no,
-                    f"形容詞 の終止形語尾 'い' と reading '{reading}' が整合しないため 名詞 へフォールバックしました",
-                )
-            )
-            return "名詞", extra_flags
-
-    return pos, extra_flags
-
-
 def parse_oiudf(text: str) -> Document:
-    # Step 1: Strip leading BOM and split by physical line endings.
+    """Parse an already UTF-8 decoded OIUDF string."""
     if text.startswith("\ufeff"):
         text = text[1:]
-    lines = re.split(r"\r\n|\n|\r", text)
+
+    lines = re.split(r"\r\n|\n", text)
+    if lines and lines[-1] == "":
+        lines.pop()
 
     doc = Document()
-    seen_data_row = False
+    raw_directives: list[tuple[int, str, str]] = []
+    header_finalized = False
+    forward_compat = False
     entry_index: dict[tuple[str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
-        # Step 2: Check blank, directive, and comment lines on the raw line.
-        if _is_blank_non_tab_line(raw_line):
+        if "\r" in raw_line:
+            doc.warnings.append(
+                WarningMessage(line_no, "単独の CR (\\r) を含む不正行のためスキップしました")
+            )
+            continue
+
+        if _is_blank_line(raw_line):
             continue
 
         if raw_line.startswith("#@"):
-            if not seen_data_row:
+            if not header_finalized:
                 body = raw_line[2:]
                 parts = body.split(" ", 1)
                 key = parts[0]
-                value = parts[1].strip() if len(parts) > 1 else ""
-                if DIRECTIVE_KEY_RE.match(key):
-                    if key in STANDARD_DIRECTIVES or key.startswith("x-"):
-                        doc.directives[key] = _normalize_nfc(value)
+                value = parts[1].strip(" ") if len(parts) > 1 else ""
+                raw_directives.append((line_no, key, value))
             continue
 
         if raw_line.startswith("#"):
             continue
 
-        seen_data_row = True
+        if not header_finalized:
+            header_finalized = True
+            forward_compat = _finalize_header(raw_directives, doc)
 
         if "\x00" in raw_line:
-            doc.warnings.append(
-                WarningMessage(line_no, "NUL文字を含むためスキップしました")
-            )
-            continue
-
-        # Step 3: Split data row by physical tab.
-        if "\t" not in raw_line:
-            doc.warnings.append(
-                WarningMessage(line_no, "タブを含まない不正行のためスキップしました")
-            )
+            doc.warnings.append(WarningMessage(line_no, "NUL文字を含むためスキップしました"))
             continue
 
         cols = raw_line.split("\t")
-        raw_reading = cols[0]
-        raw_word = cols[1] if len(cols) > 1 else ""
-        raw_pos = cols[2] if len(cols) > 2 else ""
-        raw_comment = cols[3] if len(cols) > 3 else ""
-        raw_flags = cols[4] if len(cols) > 4 else ""
-
-        # Step 4: Unescape reading, word, comment and NFC-normalize.
-        reading = _normalize_nfc(unescape_field(raw_reading))
-        word = _normalize_nfc(unescape_field(raw_word))
-        pos_clean = _normalize_nfc(raw_pos)
-        comment = _normalize_nfc(unescape_field(raw_comment))
-        flags_clean = _normalize_nfc(raw_flags)
-
-        if not reading or not word:
+        if len(cols) < 2:
             doc.warnings.append(
-                WarningMessage(
-                    line_no, "reading または word が空のためスキップしました"
-                )
+                WarningMessage(line_no, "列数が2未満（タブなし）のためスキップしました")
+            )
+            continue
+        if len(cols) > 5:
+            doc.warnings.append(
+                WarningMessage(line_no, f"列数が上限5を超えています（{len(cols)}列）")
             )
             continue
 
-        pos, extra_flags = _normalize_pos_and_conjugation(
-            pos_clean, reading, line_no, doc.warnings
-        )
-        flags = _parse_flags(flags_clean, extra_flags)
+        try:
+            reading = normalize_nfc(unescape_field(cols[0]))
+            word = normalize_nfc(unescape_field(cols[1]))
+            raw_pos = normalize_nfc(cols[2]) if len(cols) > 2 and cols[2] != "" else "noun"
+            comment = normalize_nfc(unescape_field(cols[3])) if len(cols) > 3 else ""
+            raw_flags = cols[4] if len(cols) > 4 else ""
 
-        entry = Entry(
-            reading=reading,
-            word=word,
-            pos=pos,
-            comment=comment,
-            flags=flags,
-        )
-        key = (entry.reading, entry.word, entry.pos)
-        if key in entry_index:
-            doc.entries[entry_index[key]] = entry
+            if not reading or not word:
+                raise FieldSyntaxError("reading または word が空文字列です")
+
+            pos = _validate_pos(
+                raw_pos, reading, line_no, doc.warnings, forward_compat=forward_compat
+            )
+            flags = _parse_flags(
+                raw_flags, line_no, doc.warnings, forward_compat=forward_compat
+            )
+        except FieldSyntaxError as exc:
+            doc.warnings.append(WarningMessage(line_no, str(exc)))
+            continue
+
+        entry = Entry(reading=reading, word=word, pos=pos, comment=comment, flags=flags)
+        dedup_key = (entry.reading, entry.word, entry.pos)
+        if dedup_key in entry_index:
+            doc.warnings.append(
+                WarningMessage(
+                    line_no,
+                    f"重複エントリ ({entry.reading}, {entry.word}, {entry.pos}) を後勝ちで上書きしました",
+                )
+            )
+            doc.entries[entry_index[dedup_key]] = entry
         else:
-            entry_index[key] = len(doc.entries)
+            entry_index[dedup_key] = len(doc.entries)
             doc.entries.append(entry)
+
+    if not header_finalized:
+        _finalize_header(raw_directives, doc)
 
     return doc
 
 
-def _format_flags(flags: dict[str, Any]) -> str:
+def format_flags_canonical(flags: dict[str, Any]) -> str:
     tokens: list[str] = []
-    for key, value in flags.items():
-        if value is True:
-            tokens.append(key)
-        elif value is not False and value is not None:
-            tokens.append(f"{key}={value}")
+    if flags.get("suppress") is True:
+        tokens.append("suppress")
+    if flags.get("suggest_only") is True:
+        tokens.append("suggest_only")
+    if "cost" in flags:
+        tokens.append(f"cost={flags['cost']}")
+    if "lang" in flags:
+        tokens.append(f"lang={escape_flag_value(str(flags['lang']))}")
+    if "tag" in flags:
+        tokens.append(f"tag={escape_flag_value(str(flags['tag']))}")
+
+    vendor_keys = sorted(k for k in flags if k.startswith("x-"))
+    for k in vendor_keys:
+        v = flags[k]
+        if v is True:
+            tokens.append(k)
+        elif isinstance(v, str):
+            tokens.append(f"{k}={escape_flag_value(v)}")
     return ",".join(tokens)
 
 
 def serialize_oiudf(doc: Document) -> str:
+    """Serialize a Document into deterministic Canonical OIUDF v0.2 form."""
     lines: list[str] = []
     directives = dict(doc.directives)
-    directives.setdefault("oiudf", "0.1")
+    directives.setdefault("oiudf", f"{SUPPORTED_MAJOR}.{SUPPORTED_MINOR}")
 
-    for key, value in directives.items():
-        lines.append(f"#@{key} {value}".rstrip())
+    for key in CANONICAL_DIRECTIVE_ORDER:
+        if key in directives:
+            val = directives[key]
+            if key in VERSION_DIRECTIVES:
+                val = val.split("-", 1)[0]
+            lines.append(f"#@{key} {val}" if val != "" else f"#@{key}")
 
-    if directives and doc.entries:
+    for key in sorted(k for k in directives if k.startswith("x-")):
+        val = directives[key]
+        lines.append(f"#@{key} {val}" if val != "" else f"#@{key}")
+
+    if lines and doc.entries:
         lines.append("")
 
     for entry in doc.entries:
-        cols = [
-            escape_field(entry.reading, is_reading=True),
-            escape_field(entry.word),
-            entry.pos,
-            escape_field(entry.comment),
-            _format_flags(entry.flags),
-        ]
-        # Omit trailing empty columns (keep at least reading, word, pos).
-        while len(cols) > 3 and cols[-1] == "":
-            cols.pop()
-        lines.append("\t".join(cols))
+        r_esc = escape_field(entry.reading, is_reading=True)
+        w_esc = escape_field(entry.word)
+        c_esc = escape_field(entry.comment)
+        f_esc = format_flags_canonical(entry.flags)
 
-    return "\n".join(lines) + ("\n" if lines else "")
-
-
-def map_pos_to_mozc(pos: str) -> str:
-    parts = pos.split(":")
-    for length in range(len(parts), 0, -1):
-        candidate = ":".join(parts[:length])
-        if candidate in MOZC_POS_MAP:
-            return MOZC_POS_MAP[candidate]
-    return "名詞"
-
-
-def serialize_mozc(doc: Document) -> str:
-    lines: list[str] = []
-    for entry in doc.entries:
-        if entry.flags.get("suppress") is True:
-            mozc_pos = "抑制単語"
-        elif entry.flags.get("suggest_only") is True:
-            mozc_pos = "サジェストのみ"
+        if f_esc:
+            lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}\t{c_esc}\t{f_esc}")
+        elif c_esc:
+            lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}\t{c_esc}")
         else:
-            mozc_pos = map_pos_to_mozc(entry.pos)
+            lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}")
 
-        # Mozc TSV does not unescape \n/\t; replace literal tabs/newlines safely.
-        reading = entry.reading.replace("\t", " ").replace("\r", "").replace("\n", " ")
-        word = entry.word.replace("\t", " ").replace("\r", "").replace("\n", " ")
-        comment = entry.comment.replace("\t", " ").replace("\r", "").replace("\n", " ")
+    return "\n".join(lines) + "\n"
 
-        cols = [reading, word, mozc_pos]
-        if comment:
-            cols.append(comment)
-        lines.append("\t".join(cols))
 
-    return "\n".join(lines) + ("\n" if lines else "")
+def resolve_pos_with_fallback(pos: str, target_map: dict[str, str], default_pos: str) -> tuple[str, bool]:
+    """Resolve an OIUDF POS against a target IME mapping table.
+
+    Returns (mapped_pos, is_exact_match).
+    Order: 1. Exact match -> 2. Strip ':segment' from right -> 3. default_pos.
+    """
+    if pos in target_map:
+        return target_map[pos], True
+    parts = pos.split(":")
+    for length in range(len(parts) - 1, 0, -1):
+        candidate = ":".join(parts[:length])
+        if candidate in target_map:
+            return target_map[candidate], False
+    return default_pos, False
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="OIUDF v0.1-draft reference CLI (parse, validate, normalize, to-mozc)"
+        description="OIUDF v0.2-draft canonical CLI (parse, validate, format)"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    for cmd in ("parse", "validate", "normalize", "to-mozc"):
+    for cmd in ("parse", "validate", "format"):
         sp = subparsers.add_parser(cmd)
-        sp.add_argument("input", type=Path, help="Input OIUDF or Mozc TSV file")
-        if cmd in ("normalize", "to-mozc"):
+        sp.add_argument("input", type=Path, help="Input canonical OIUDF file")
+        if cmd == "format":
             sp.add_argument("-o", "--output", type=Path, help="Output file path")
 
     args = parser.parse_args(argv)
-    text = read_text_auto(args.input)
-    doc = parse_oiudf(text)
+    try:
+        doc = read_oiudf_file(args.input)
+    except OiudfFormatError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 2
 
     if args.command == "parse":
         print(json.dumps(doc.to_dict(), ensure_ascii=False, indent=2))
@@ -484,18 +728,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1 if doc.warnings else 0
 
-    if args.command == "normalize":
+    if args.command == "format":
         output = serialize_oiudf(doc)
-    elif args.command == "to-mozc":
-        output = serialize_mozc(doc)
-    else:
-        return 2
+        if args.output:
+            args.output.write_bytes(output.encode("utf-8"))
+        else:
+            sys.stdout.write(output)
+        return 0
 
-    if args.output:
-        args.output.write_text(output, encoding="utf-8", newline="\n")
-    else:
-        sys.stdout.write(output)
-    return 0
+    return 2
 
 
 if __name__ == "__main__":

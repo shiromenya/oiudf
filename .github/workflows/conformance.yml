@@ -12,9 +12,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run conformance test suite
+      - name: Run parser and converter conformance suite
         run: python tools/run_conformance.py
-      - name: Validate example dictionaries
+      - name: Validate canonical example and converter CLI commands
         run: |
-          python tools/oiudf.py validate examples/basic.tsv
-          python tools/oiudf.py validate examples/mozc_compat.tsv
+          python tools/oiudf.py validate examples/basic.oiudf.tsv
+          python tools/convert.py import --from mozc examples/mozc_sample.tsv -o /tmp/from_mozc.oiudf.tsv
+          python tools/oiudf.py validate /tmp/from_mozc.oiudf.tsv
+          python tools/convert.py import --from gboard examples/gboard_sample.txt -o /tmp/from_gboard.oiudf.tsv
+          python tools/oiudf.py validate /tmp/from_gboard.oiudf.tsv

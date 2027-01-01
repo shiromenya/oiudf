@@ -1,0 +1,18 @@
+# コメントが先頭にあってもよい
+#@oiudf 0.2-draft
+#@id com.example.basic-test
+#@name 基本テスト辞書
+#@version 1.0.0
+#@lang ja-JP
+#@description   C# / F# などの # を含む説明文（前後空白はトリム）  
+#@url https://example.com/dict#readme
+#@license CC0-1.0
+#@updated 2027-01-01
+#@x-demo-meta custom-value
+
+めるたいぷ	Meltype	proper
+やまさき	山崎	proper:person:surname	山﨑と区別
+みにまる	最小構成
+ぐぐる	ググる	verb:godan:ra
+いく	行く	verb:godan:ka-sokuon
+ひき	匹	suffix:counter

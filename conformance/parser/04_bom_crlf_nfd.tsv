@@ -1,0 +1,6 @@
+﻿#@oiudf 0.2
+#@name BOM・CRLF・NFDテスト
+
+がっこう	学校	noun	NFD濁点
+がっこう	学校	noun	NFCで上書き
+ぱそこん	パソコン	noun	NFD半濁点
