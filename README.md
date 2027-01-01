@@ -39,7 +39,7 @@ OIUDF `v0.2-draft` は、**単一の厳格な正規形式（Canonical Format）*
 
 * [`SPEC.md`](./SPEC.md) — OIUDF `v0.2-draft` 正規形式仕様書
 * [`CONVERTERS.md`](./CONVERTERS.md) — 既存IME形式（Mozc / MS-IME / Gboard）相互変換仕様書
-* [`examples/`](./examples/) — サンプル辞書（正規 OIUDF・Mozc・Gboard）
+* [`examples/`](./examples/) — サンプル辞書（正規 OIUDF・Mozc・Gboard）および最小リーダー実装（[`minimal_reader.py`](./examples/minimal_reader.py)）
 * [`conformance/`](./conformance/) — 適合テストスイート（`parser/` 正規パーサー検証用、`converters/` 変換器検証用）
 * [`tools/oiudf.py`](./tools/oiudf.py) — OIUDF 正規パーサー・バリデーター・正規フォーマッター CLI（外部依存なし）
 * [`tools/convert.py`](./tools/convert.py) — Mozc / MS-IME / Gboard 相互変換 CLI（外部依存なし）
@@ -62,9 +62,12 @@ python tools/oiudf.py format examples/basic.oiudf.tsv -o formatted.oiudf.tsv
 python tools/convert.py import --from mozc examples/mozc_sample.tsv -o out.oiudf.tsv
 python tools/convert.py import --from gboard examples/gboard_sample.txt -o out.oiudf.tsv
 
-# OIUDF から既存形式へのエクスポート変換
-python tools/convert.py export --to mozc examples/basic.oiudf.tsv -o out.mozc.tsv
+# OIUDF から既存形式へのエクスポート変換（--report で構造化 JSON 損失レポートを出力）
+python tools/convert.py export --to mozc examples/basic.oiudf.tsv --report report.json -o out.mozc.tsv
 python tools/convert.py export --to gboard examples/basic.oiudf.tsv -o out.gboard.txt
+
+# 最小リーダー実装サンプル（約85行）の実行
+python examples/minimal_reader.py examples/basic.oiudf.tsv
 ```
 
 ## フィードバック・議論（RFC）

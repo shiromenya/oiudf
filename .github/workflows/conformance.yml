@@ -21,3 +21,6 @@ jobs:
           python tools/oiudf.py validate /tmp/from_mozc.oiudf.tsv
           python tools/convert.py import --from gboard examples/gboard_sample.txt -o /tmp/from_gboard.oiudf.tsv
           python tools/oiudf.py validate /tmp/from_gboard.oiudf.tsv
+          python tools/convert.py export --to mozc examples/basic.oiudf.tsv --report /tmp/report.json -o /tmp/out.mozc.tsv
+          python -c "import json; r = json.load(open('/tmp/report.json', encoding='utf-8')); assert r['command'] == 'export' and r['warning_count'] > 0"
+          python examples/minimal_reader.py examples/basic.oiudf.tsv
