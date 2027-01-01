@@ -43,7 +43,16 @@ MULTI_VALUE_DIRECTIVES = {"source"}
 
 DIRECTIVE_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
 VENDOR_KEY_RE = re.compile(r"^x-[a-z0-9]+-[a-z0-9_-]+$")
-BCP47_RE = re.compile(r"^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$")
+BCP47_LANGTAG_RE = re.compile(
+    r"^(?:"
+    r"(?P<lang>[A-Za-z]{2,3}(?:-[A-Za-z]{3}){0,3}|[A-Za-z]{4,8})"
+    r"(?:-(?P<script>[A-Za-z]{4}))?"
+    r"(?:-(?P<region>[A-Za-z]{2}|[0-9]{3}))?"
+    r"(?P<variants>(?:-(?:[A-Za-z0-9]{5,8}|[0-9][A-Za-z0-9]{3}))*)"
+    r"(?P<extensions>(?:-[0-9A-WY-Za-wy-z](?:-[A-Za-z0-9]{2,8})+)*)"
+    r"(?P<private>(?:-x(?:-[A-Za-z0-9]{1,8})+)?)"
+    r")$"
+)
 VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)$")
 POS_SYNTAX_RE = re.compile(r"^[a-z0-9-]+(:[a-z0-9-]+)*$")
 ASCII_DIGITS_RE = re.compile(r"^[0-9]+$")
@@ -186,6 +195,26 @@ class Document:
 
 def normalize_nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
+
+
+def normalize_bcp47(tag: str) -> str | None:
+    """Validate an RFC 5646 / BCP 47 language tag and normalize its casing."""
+    m = BCP47_LANGTAG_RE.match(tag)
+    if not m:
+        return None
+    parts = [m.group("lang").lower()]
+    if m.group("script"):
+        s = m.group("script")
+        parts.append(s[0].upper() + s[1:].lower())
+    if m.group("region"):
+        parts.append(m.group("region").upper())
+    if m.group("variants"):
+        parts.append(m.group("variants")[1:].lower())
+    if m.group("extensions"):
+        parts.append(m.group("extensions")[1:].lower())
+    if m.group("private"):
+        parts.append(m.group("private")[1:].lower())
+    return "-".join(parts)
 
 
 def find_forbidden_char(text: str) -> str | None:
@@ -412,11 +441,13 @@ def _finalize_header(
                 continue
             doc.directives.setdefault(key, []).append(value)
         elif key in STANDARD_DIRECTIVES:
-            if key == "lang" and (not value or not BCP47_RE.match(value)):
-                doc.warnings.append(
-                    WarningMessage(line_no, f"不正な #@lang 値 '{value}' を無視しました")
-                )
-                continue
+            if key == "lang":
+                canon_lang = normalize_bcp47(value)
+                if canon_lang is None:
+                    raise OiudfFormatError(
+                        f"Invalid #@lang BCP 47 tag at line {line_no}: '{value}'"
+                    )
+                value = canon_lang
             if key in doc.directives:
                 doc.warnings.append(
                     WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
@@ -507,7 +538,7 @@ def _parse_flags(
         if not DIRECTIVE_KEY_RE.match(key):
             raise FieldSyntaxError(f"不正なフラグキー構文です: '{key}'")
 
-        is_standard = key in {"suppress", "suggest_only", "cost", "lang", "tag"}
+        is_standard = key in {"suppress", "suggest_only", "cost", "lang", "word_lang", "tag"}
         is_vendor = bool(VENDOR_KEY_RE.match(key))
         if not is_standard and not is_vendor:
             if not key.startswith("x-") and forward_compat:
@@ -522,7 +553,7 @@ def _parse_flags(
         if bad_flag_ch is not None:
             raise FieldSyntaxError(f"フラグ値に禁止された制御/双方向文字 ({bad_flag_ch}) が含まれています")
 
-        if key in seen_keys:
+        if key != "tag" and key in seen_keys:
             warnings.append(
                 WarningMessage(line_no, f"同一行内で重複したフラグ '{key}' を後勝ちで上書きしました")
             )
@@ -543,13 +574,28 @@ def _parse_flags(
                 raise FieldSyntaxError(f"cost フラグが範囲外（0..10000）です: {cost_val}")
             flags["cost"] = cost_val
         elif key == "lang":
-            if not has_eq or not BCP47_RE.match(val):
-                raise FieldSyntaxError(f"lang フラグの BCP 47 言語タグが不正です: '{val}'")
-            flags["lang"] = val
+            if not has_eq:
+                raise FieldSyntaxError("lang フラグには BCP 47 言語タグまたは '*' が必要です")
+            if val == "*":
+                flags["lang"] = "*"
+            else:
+                canon = normalize_bcp47(val)
+                if canon is None:
+                    raise FieldSyntaxError(f"lang フラグの BCP 47 言語タグが不正です: '{val}'")
+                flags["lang"] = canon
+        elif key == "word_lang":
+            if not has_eq:
+                raise FieldSyntaxError("word_lang フラグには BCP 47 言語タグが必要です")
+            canon = normalize_bcp47(val)
+            if canon is None:
+                raise FieldSyntaxError(f"word_lang フラグの BCP 47 言語タグが不正です: '{val}'")
+            flags["word_lang"] = canon
         elif key == "tag":
             if not has_eq or val == "":
                 raise FieldSyntaxError("tag フラグには非空の値が必要です")
-            flags["tag"] = val
+            tags = set(flags.get("tag", []))
+            tags.add(val)
+            flags["tag"] = sorted(tags)
         else:
             flags[key] = val if has_eq else True
 
@@ -569,7 +615,7 @@ def parse_oiudf(text: str) -> Document:
     raw_directives: list[tuple[int, str, str]] = []
     header_finalized = False
     forward_compat = False
-    entry_index: dict[tuple[str, str, str], int] = {}
+    entry_index: dict[tuple[str, str, str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
         if "\r" in raw_line:
@@ -646,14 +692,21 @@ def parse_oiudf(text: str) -> Document:
             continue
 
         entry = Entry(reading=reading, word=word, pos=pos, comment=comment, flags=flags)
-        dedup_key = (entry.reading, entry.word, entry.pos)
+        default_lang = doc.directives.get("lang", "*")
+        effective_lang = str(entry.flags.get("lang", default_lang))
+        word_lang = str(entry.flags.get("word_lang", ""))
+        dedup_key = (entry.reading, entry.word, entry.pos, effective_lang, word_lang)
         if dedup_key in entry_index:
             doc.warnings.append(
                 WarningMessage(
                     line_no,
-                    f"重複エントリ ({entry.reading}, {entry.word}, {entry.pos}) を後勝ちで上書きしました",
+                    f"重複エントリ ({entry.reading}, {entry.word}, {entry.pos}, {effective_lang}, {word_lang}) を後勝ちで上書きしました",
                 )
             )
+            prev = doc.entries[entry_index[dedup_key]]
+            merged_tags = sorted(set(prev.flags.get("tag", [])) | set(entry.flags.get("tag", [])))
+            if merged_tags:
+                entry.flags["tag"] = merged_tags
             doc.entries[entry_index[dedup_key]] = entry
         else:
             entry_index[dedup_key] = len(doc.entries)
@@ -675,8 +728,11 @@ def format_flags_canonical(flags: dict[str, Any]) -> str:
         tokens.append(f"cost={flags['cost']}")
     if "lang" in flags:
         tokens.append(f"lang={escape_flag_value(str(flags['lang']))}")
+    if "word_lang" in flags:
+        tokens.append(f"word_lang={escape_flag_value(str(flags['word_lang']))}")
     if "tag" in flags:
-        tokens.append(f"tag={escape_flag_value(str(flags['tag']))}")
+        for t in sorted(set(flags["tag"])):
+            tokens.append(f"tag={escape_flag_value(str(t))}")
 
     vendor_keys = sorted(k for k in flags if k.startswith("x-"))
     for k in vendor_keys:

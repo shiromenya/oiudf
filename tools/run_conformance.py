@@ -150,6 +150,29 @@ def main() -> int:
             else:
                 print("[PASS] converters/gboard_v2.txt & version:1 header check OK")
 
+    # 3c-2. Gboard empty language tag (all-languages) round-trip & word_lang strict abort
+    gb_all_raw = "# Gboard Dictionary version:2\nあ\t亜\t\t名詞\n".encode("utf-8")
+    gb_all_doc = import_gboard(gb_all_raw, on_lossy="strict")
+    gb_all_exp, gb_all_warns = export_gboard(gb_all_doc, on_lossy="strict")
+    if "lang" in gb_all_doc.directives or "あ\t亜\t\t名詞" not in gb_all_exp or gb_all_warns:
+        failed += 1
+        print("[FAIL] converters/gboard empty language tag round-trip failed")
+    else:
+        star_doc = parse_oiudf("#@oiudf 0.2\n#@lang ja-JP\nあ\t亜\tnoun\t\tlang=*\n")
+        star_exp, star_warns = export_gboard(star_doc, on_lossy="strict")
+        if "あ\t亜\t\t名詞" not in star_exp or star_warns:
+            failed += 1
+            print("[FAIL] converters/gboard lang=* export to empty language failed")
+        else:
+            wl_doc = parse_oiudf("#@oiudf 0.2\n#@lang ja-JP\nてすと\tTest\tnoun\t\tword_lang=en-US\n")
+            try:
+                export_gboard(wl_doc, on_lossy="strict")
+            except ConversionAbortedError:
+                print("[PASS] converters/gboard empty-lang round-trip & word_lang strict abort OK")
+            else:
+                failed += 1
+                print("[FAIL] export_gboard --on-lossy strict did NOT abort on word_lang!")
+
     # 3d. Export --on-lossy strict must abort on dropped tag / x-* flags across ALL 3 exporters
     lossy_doc = parse_oiudf("#@oiudf 0.2\nあ\t亜\tnoun\t\ttag=dev,x-demo-flag\n")
     for name, fn in (("mozc", export_mozc), ("msime", export_msime), ("gboard", export_gboard)):

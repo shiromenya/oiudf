@@ -27,4 +27,4 @@
 # 抑制単語・数値コスト・言語タグ・独自拡張
 ごへんかん	誤変換候補	noun		suppress
 ぷろぐらむ	プログラム	noun		cost=2000
-てすと	Test	noun:alphabet		cost=3000,lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST
+てすと	Test	noun:alphabet		cost=3000,word_lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST
