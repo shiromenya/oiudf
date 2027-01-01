@@ -1,0 +1,63 @@
+{
+  "directives": {
+    "oiudf": "0.2",
+    "lang": "ja-JP"
+  },
+  "entries": [
+    {
+      "reading": "ぱす",
+      "word": "C:\\temp\\new\\file",
+      "pos": "snippet",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "わーい",
+      "word": "\\(^o^)/",
+      "pos": "symbol:kaomoji",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "ひき",
+      "word": "匹",
+      "pos": "suffix:counter",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "ろんずる",
+      "word": "論ずる",
+      "pos": "verb:zuru",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "ね",
+      "word": "ね",
+      "pos": "particle:sentence-ending",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "よそく",
+      "word": "予測候補",
+      "pos": "noun",
+      "comment": "",
+      "flags": {
+        "suggest_only": true,
+        "x-mozc-pos": "候補のみ"
+      }
+    },
+    {
+      "reading": "おもふ",
+      "word": "思ふ",
+      "pos": "verb",
+      "comment": "",
+      "flags": {
+        "x-mozc-pos": "動詞ハ行四段"
+      }
+    }
+  ],
+  "warning_count": 2
+}

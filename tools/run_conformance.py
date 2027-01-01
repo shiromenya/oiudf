@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run OIUDF conformance tests and round-trip checks."""
+"""Run OIUDF v0.2-draft parser and converter conformance suites."""
 
 from __future__ import annotations
 
@@ -7,63 +7,148 @@ import json
 import sys
 from pathlib import Path
 
-from oiudf import parse_oiudf, read_text_auto, serialize_mozc, serialize_oiudf
+from convert import (
+    ConversionAbortedError,
+    export_gboard,
+    export_mozc,
+    export_msime,
+    import_gboard,
+    import_mozc,
+    import_msime,
+)
+from oiudf import (
+    OiudfFormatError,
+    parse_oiudf,
+    parse_oiudf_bytes,
+    read_oiudf_file,
+    serialize_oiudf,
+)
 
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    conformance_dir = repo_root / "conformance"
-    tsv_files = sorted(conformance_dir.glob("*.tsv"))
-
-    if not tsv_files:
-        print("No conformance test files found.", file=sys.stderr)
-        return 1
+    parser_dir = repo_root / "conformance" / "parser"
+    errors_dir = parser_dir / "errors"
+    conv_dir = repo_root / "conformance" / "converters"
 
     failed = 0
-    for tsv_path in tsv_files:
+
+    # 1. Canonical parser positive & row-warning tests + deterministic round-trip
+    for tsv_path in sorted(parser_dir.glob("*.tsv")):
         expected_path = tsv_path.with_suffix(".expected.json")
         expected = json.loads(expected_path.read_text(encoding="utf-8"))
-        doc = parse_oiudf(read_text_auto(tsv_path))
+        doc = read_oiudf_file(tsv_path)
         actual = doc.to_dict()
 
         if actual != expected:
             failed += 1
-            print(f"[FAIL] {tsv_path.name}")
+            print(f"[FAIL] parser/{tsv_path.name}")
             print("  Expected:", json.dumps(expected, ensure_ascii=False))
             print("  Actual:  ", json.dumps(actual, ensure_ascii=False))
             continue
 
-        # Round-trip check: serialize_oiudf -> parse_oiudf must preserve entries.
-        roundtrip_doc = parse_oiudf(serialize_oiudf(doc))
+        canonical_1 = serialize_oiudf(doc)
+        roundtrip_doc = parse_oiudf(canonical_1)
+        canonical_2 = serialize_oiudf(roundtrip_doc)
+
         if [e.to_dict() for e in roundtrip_doc.entries] != actual["entries"]:
             failed += 1
-            print(f"[FAIL] {tsv_path.name} (round-trip mismatch)")
+            print(f"[FAIL] parser/{tsv_path.name} (round-trip entries mismatch)")
+            continue
+        if canonical_1 != canonical_2:
+            failed += 1
+            print(f"[FAIL] parser/{tsv_path.name} (canonical serialization not idempotent)")
             continue
 
         print(
-            f"[PASS] {tsv_path.name} "
-            f"({len(doc.entries)} entries, {len(doc.warnings)} warnings, round-trip OK)"
+            f"[PASS] parser/{tsv_path.name} "
+            f"({len(doc.entries)} entries, {len(doc.warnings)} warnings, canonical round-trip OK)"
         )
 
-    # Smoke-check examples and Mozc export.
-    for ex_path in sorted((repo_root / "examples").glob("*.tsv")):
-        doc = parse_oiudf(read_text_auto(ex_path))
-        if doc.warnings:
-            failed += 1
-            print(f"[FAIL] examples/{ex_path.name} produced warnings: {doc.warnings}")
+    # 2. Canonical parser file-level rejection tests
+    for err_path in sorted(errors_dir.iterdir()):
+        if not err_path.is_file():
             continue
-        mozc_out = serialize_mozc(doc)
-        if not mozc_out.strip():
+        try:
+            parse_oiudf_bytes(err_path.read_bytes())
+        except OiudfFormatError as exc:
+            print(f"[PASS] parser/errors/{err_path.name} rejected ({exc})")
+        else:
             failed += 1
-            print(f"[FAIL] examples/{ex_path.name} Mozc export is empty")
-            continue
-        print(f"[PASS] examples/{ex_path.name} ({len(doc.entries)} entries, Mozc export OK)")
+            print(f"[FAIL] parser/errors/{err_path.name} was accepted instead of rejected!")
+
+    # 3. Converter tests (Mozc, MS-IME, Gboard)
+    # 3a. Mozc
+    mozc_raw = (conv_dir / "mozc_in.tsv").read_bytes()
+    mozc_expected = json.loads((conv_dir / "mozc_in.expected.json").read_text(encoding="utf-8"))
+    mozc_doc = import_mozc(mozc_raw, on_lossy="preserve")
+    if mozc_doc.to_dict() != mozc_expected:
+        failed += 1
+        print("[FAIL] converters/mozc_in.tsv")
+        print("  Expected:", json.dumps(mozc_expected, ensure_ascii=False))
+        print("  Actual:  ", json.dumps(mozc_doc.to_dict(), ensure_ascii=False))
+    else:
+        mozc_exported, _ = export_mozc(mozc_doc, on_lossy="preserve")
+        if "ひき\t匹\t助数詞" not in mozc_exported or "おもふ\t思ふ\t動詞ハ行四段" not in mozc_exported:
+            failed += 1
+            print("[FAIL] converters/mozc round-trip POS restoration failed")
+        else:
+            # Verify --on-lossy strict aborts on lossy Mozc input
+            try:
+                import_mozc(mozc_raw, on_lossy="strict")
+            except ConversionAbortedError:
+                print("[PASS] converters/mozc_in.tsv (import, x-mozc-pos round-trip, strict abort OK)")
+            else:
+                failed += 1
+                print("[FAIL] converters/mozc_in.tsv strict mode did not abort on lossy POS")
+
+    # 3b. MS-IME (UTF-16LE with BOM)
+    msime_raw = (conv_dir / "msime_utf16le.txt").read_bytes()
+    msime_expected = json.loads((conv_dir / "msime_in.expected.json").read_text(encoding="utf-8"))
+    msime_doc = import_msime(msime_raw, encoding="auto", on_lossy="preserve")
+    if msime_doc.to_dict() != msime_expected:
+        failed += 1
+        print("[FAIL] converters/msime_utf16le.txt")
+        print("  Expected:", json.dumps(msime_expected, ensure_ascii=False))
+        print("  Actual:  ", json.dumps(msime_doc.to_dict(), ensure_ascii=False))
+    else:
+        msime_exported, _ = export_msime(msime_doc, on_lossy="preserve")
+        if "だい\t第\t冠数詞" not in msime_exported or "ひせつび\t非接尾語\t名詞非接尾" not in msime_exported:
+            failed += 1
+            print("[FAIL] converters/msime round-trip POS restoration failed")
+        else:
+            print("[PASS] converters/msime_utf16le.txt (UTF-16LE import & round-trip OK)")
+
+    # 3c. Gboard v2
+    gb_raw = (conv_dir / "gboard_v2.txt").read_bytes()
+    gb_expected = json.loads((conv_dir / "gboard_v2.expected.json").read_text(encoding="utf-8"))
+    gb_doc = import_gboard(gb_raw, on_lossy="preserve")
+    if gb_doc.to_dict() != gb_expected:
+        failed += 1
+        print("[FAIL] converters/gboard_v2.txt")
+        print("  Expected:", json.dumps(gb_expected, ensure_ascii=False))
+        print("  Actual:  ", json.dumps(gb_doc.to_dict(), ensure_ascii=False))
+    else:
+        gb_exported, _ = export_gboard(gb_doc, on_lossy="preserve")
+        if "btw\tby the way\ten-US\t短縮よみ" not in gb_exported:
+            failed += 1
+            print("[FAIL] converters/gboard export failed")
+        else:
+            print("[PASS] converters/gboard_v2.txt (import, empty-shortcut warning, export OK)")
+
+    # 4. Examples check
+    ex_basic = read_oiudf_file(repo_root / "examples" / "basic.oiudf.tsv")
+    if ex_basic.warnings:
+        failed += 1
+        print(f"[FAIL] examples/basic.oiudf.tsv had warnings: {ex_basic.warnings}")
+    else:
+        print(f"[PASS] examples/basic.oiudf.tsv ({len(ex_basic.entries)} entries, 0 warnings)")
 
     if failed:
         print(f"\n{failed} test(s) failed.", file=sys.stderr)
         return 1
 
-    print("\nAll conformance tests and example checks passed!")
+    print("\nAll OIUDF v0.2-draft parser, error, and converter conformance tests passed!")
     return 0
 
 

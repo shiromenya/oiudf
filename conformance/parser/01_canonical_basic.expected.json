@@ -1,0 +1,66 @@
+{
+  "directives": {
+    "oiudf": "0.2-draft",
+    "id": "com.example.basic-test",
+    "name": "基本テスト辞書",
+    "version": "1.0.0",
+    "lang": "ja-JP",
+    "description": "C# / F# などの # を含む説明文（前後空白はトリム）",
+    "url": "https://example.com/dict#readme",
+    "license": "CC0-1.0",
+    "updated": "2027-01-01",
+    "x-demo-meta": "custom-value"
+  },
+  "entries": [
+    {
+      "reading": "めるたいぷ",
+      "word": "Meltype",
+      "pos": "proper",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "やまさき",
+      "word": "山崎",
+      "pos": "proper:person:surname",
+      "comment": "山﨑と区別",
+      "flags": {}
+    },
+    {
+      "reading": "みにまる",
+      "word": "最小構成",
+      "pos": "noun",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "ぐぐる",
+      "word": "ググる",
+      "pos": "verb:godan:ra",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "いく",
+      "word": "行く",
+      "pos": "verb:godan:ka-sokuon",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "ひき",
+      "word": "匹",
+      "pos": "suffix:counter",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "しんしょうひん",
+      "word": "NewItem",
+      "pos": "proper:future-sub",
+      "comment": "",
+      "flags": {}
+    }
+  ],
+  "warning_count": 2
+}

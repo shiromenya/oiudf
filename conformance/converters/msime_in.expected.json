@@ -1,0 +1,41 @@
+{
+  "directives": {
+    "oiudf": "0.2",
+    "lang": "ja-JP"
+  },
+  "entries": [
+    {
+      "reading": "りふぁくた",
+      "word": "リファクタ",
+      "pos": "noun:sahen",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "だい",
+      "word": "第",
+      "pos": "prefix:number",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "ひせつび",
+      "word": "非接尾語",
+      "pos": "noun",
+      "comment": "",
+      "flags": {
+        "x-msime-pos": "名詞非接尾"
+      }
+    },
+    {
+      "reading": "ほしがる",
+      "word": "欲しがる",
+      "pos": "adjective",
+      "comment": "",
+      "flags": {
+        "x-msime-pos": "形容詞ガル"
+      }
+    }
+  ],
+  "warning_count": 2
+}

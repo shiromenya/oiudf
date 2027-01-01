@@ -1,0 +1,26 @@
+{
+  "directives": {
+    "oiudf": "0.2"
+  },
+  "entries": [
+    {
+      "reading": "めーる",
+      "word": "example@example.com",
+      "pos": "snippet",
+      "comment": "",
+      "flags": {
+        "lang": "ja-JP"
+      }
+    },
+    {
+      "reading": "btw",
+      "word": "by the way",
+      "pos": "snippet",
+      "comment": "",
+      "flags": {
+        "lang": "en-US"
+      }
+    }
+  ],
+  "warning_count": 1
+}

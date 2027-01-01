@@ -1,48 +1,32 @@
-# OIUDF Conformance Test Suite
+# OIUDF v0.2-draft Conformance Test Suite
 
-このディレクトリは、任意のプログラミング言語（Rust / Swift / C++ / TypeScript / Kotlin / Python 等）で OIUDF パーサーを実装する際、仕様準拠を検証するための適合テストスイートです。
+このディレクトリは、OIUDF `v0.2-draft` 正規パーサー実装および外部形式コンバーター実装の仕様準拠を検証する適合テストスイートです。
 
-## テストファイル構成
+## ディレクトリ構成
 
-各テストは入力ファイル `NN_<name>.tsv` と期待出力 `NN_<name>.expected.json` のペアで構成されます。
+### 1. `parser/` — 正規 OIUDF パーサー正常系・行警告テスト
+
+各テストは入力 `NN_<name>.tsv` と期待出力 `NN_<name>.expected.json` のペアです。
 
 | テスト | 検証内容 |
 | :--- | :--- |
-| `01_basic` | 基本構文、`#@` ディレクティブ（未知キー無視・`x-*` 保持）、2列省略時の `名詞` 補完、`動詞:五段` 活用行の自動推定 |
-| `02_escapes_and_whitespace` | 行頭 `\#`、`\n`/`\t`/`\\`、顔文字の未知エスケープ保持、前後スペース非トリム、列末尾の単独 `\` |
-| `03_mozc_aliases_and_flags` | Mozc 品詞エイリアス、`抑制単語`/`サジェストのみ` のフラグ変換、フラグ競合解決、`=` の初回分割、空要素無視 |
-| `04_duplicates_and_invalid` | `(reading, word, pos)` 単位の後勝ち重複解決、異品詞共存、データ行以降の `#@` 無視、不正行スキップ、活用語尾不整合フォールバック |
-| `05_bom_crlf_nfd` | UTF-8 BOM 付き先頭行、CRLF (`\r\n`) 改行、Unicode NFD（macOS 由来濁点・半濁点）の NFC 正規化および正規化後の重複統合 |
+| `01_canonical_basic` | `#@oiudf 0.2-draft` および標準ディレクティブ（値内の `#` や前後空白トリム、未知ディレクティブ警告）、ASCII 階層品詞の保持、未知細分類品詞の前方互換保持 |
+| `02_escapes_and_flags` | `\#`/`\n`/`\t`/`\r`/`\\`、前後空白保持、型付きフラグ（`suppress`, `suggest_only`, `cost`, `lang`, `tag`, `x-*`）、フラグ値内の `\,` エスケープ、`suppress` と他フラグ共存時の往復保持 |
+| `03_dedup_and_validation_warnings` | `(reading, word, pos)` 初出位置維持の後勝ち上書き、未定義エスケープ `\(^o^)/` や単独末尾 `\` の拒否、日本語品詞や `ja-JP` の拒否、`verb:godan` 第2階層止まりや語尾不整合の拒否、不正フラグ・6列行のスキップ |
+| `04_bom_crlf_nfd` | UTF-8 BOM 除去、CRLF 正規化、Unicode NFD→NFC 正規化および正規化後の重複検出 |
 
-## `.expected.json` のスキーマ
+### 2. `parser/errors/` — ファイル全体の拒否テスト
 
-```json
-{
-  "directives": {
-    "oiudf": "0.1",
-    "x-demo-meta": "custom-value"
-  },
-  "entries": [
-    {
-      "reading": "めるたいぷ",
-      "word": "Meltype",
-      "pos": "固有名詞",
-      "comment": "新興IME",
-      "flags": {
-        "suppress": true,
-        "priority": "high"
-      }
-    }
-  ],
-  "warning_count": 0
-}
-```
+以下のファイルはすべて OIUDF パーサーが**ファイル全体のフォーマットエラー**として拒否しなければなりません。
 
-* `directives`：認識した標準ディレクティブおよび `x-*` ディレクティブのキー・値マップ（未知の標準ディレクティブは含めない）。
-* `entries`：パース・正規化・重複解決後のエントリ配列（初出順を維持し、同一 `(reading, word, pos)` の後続行で上書き）。
-* `flags`：値なしフラグ（`suppress`, `suggest_only` 等）は `true`、値付きフラグ（`priority=high` 等）は文字列値として表現。
-* `warning_count`：スキップした不正行およびフォールバック警告の件数。
+* `err_01_missing_header.tsv`：`#@oiudf` ヘッダを持たない既存 TSV（Gboard 形式）
+* `err_02_empty_without_header.tsv`：コメント行のみで `#@oiudf` が存在しないファイル
+* `err_03_unsupported_major.tsv`：未対応メジャーバージョン（`#@oiudf 2.0`）
+* `err_04_unsupported_draft_minor.tsv`：異なるドラフトマイナーバージョン（`#@oiudf 0.1`）
+* `err_05_utf16le_rejected.bin`：UTF-16LE バイト列（OIUDF パーサーは UTF-8 のみ受理）
 
-## ラウンドトリップ検証（推奨）
+### 3. `converters/` — 外部形式コンバーター（`CONVERTERS.md`）テスト
 
-エクスポーターも実装する場合は、各テストのパース結果を OIUDF 形式へ再シリアライズし、再パースした `entries` が元の `entries` と完全一致することもあわせて検証してください（`tools/run_conformance.py` 参照）。
+* `mozc_in.tsv` / `.expected.json`：リテラルの `\t`/`\n`/`\` を含む Mozc TSV、`助数詞` ⇔ `suffix:counter` 往復、`候補のみ` / `動詞ハ行四段` の近似警告と `x-mozc-pos` による無損失往復
+* `msime_utf16le.txt` / `msime_in.expected.json`：UTF-16LE（BOM付）＋ `!` ヘッダ、`冠数詞`、`名詞非接尾` / `形容詞ガル` の近似警告と `x-msime-pos` 退避
+* `gboard_v2.txt` / `.expected.json`：4列形式（`ja-JP` / `en-US` 言語タグの `lang=` フラグ変換）、空 `shortcut` 行の警告スキップ

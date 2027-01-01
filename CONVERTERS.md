@@ -1,0 +1,226 @@
+# OIUDF 外部形式変換仕様書（Converters Specification）v0.2-draft
+
+本仕様書は、既存のIME辞書フォーマットと OIUDF（`v0.2-draft`）との間で明示的な相互変換を行うコンバーターの仕様を定義する。
+
+OIUDF パーサー本体は既存フォーマットを直接読み込まないため、文字コード変換・ヘッダ解析・品詞マッピング・エスケープ変換・情報欠落の警告はすべて本変換仕様に基づいてコンバーターが担う。
+
+---
+
+## 1. 対応フォーマットと対象外フォーマット
+
+### `v0.2` 正式対応フォーマット
+
+| 識別子 (`--from` / `--to`) | 対象IME | 標準文字コード | ヘッダ・コメント | 列構成（タブ区切り） |
+| :--- | :--- | :--- | :--- | :--- |
+| `mozc` | Mozc / Google 日本語入力 | UTF-8（BOM有無両対応） | `#` 始まりコメント | `reading \t word \t pos [\t comment]` |
+| `msime` | Microsoft IME（テキスト辞書） | UTF-16LE（BOM付）または Shift_JIS (`cp932`) / UTF-8 | `!` 始まりヘッダ・コメント | `reading \t word \t pos [\t comment]` |
+| `gboard` | Gboard（単語リスト `dictionary.txt`） | UTF-8 | `# Gboard Dictionary version:1` または `version:2` | v1: `shortcut \t word \t lang`<br>v2: `shortcut \t word \t lang \t pos` |
+
+### `v0.2` 対象外フォーマット（Out of Scope）
+
+以下のフォーマットは本バージョンの標準コンバーターの対象外とし、入力形式を自動推測して読み込むことは行わない（将来個別のコンバーター仕様として追加可能）：
+* **ATOK**（`!!ATOK_TANGO_TEXT_HEADER_1`、UTF-16LE / Shift_JIS、5列目以降の自動置換・置換候補列を持つ形式）
+* **SKK**（`;; okuri-ari entries.`、スラッシュ `/` 区切り、送り仮名ローマ字表記）
+* **Rime**（`.dict.yaml`、YAMLヘッダ＋`text \t code \t weight \t stem`）
+* **macOS 日本語IM 追加辞書**（カンマ区切り CSV 形式）
+* **Meltype 独自辞書**（`userdict.txt` 等の4列目に分類を持つ独自TSV）
+
+---
+
+## 2. 情報欠落（Lossy Conversion）の扱い
+
+既存形式と OIUDF の間で表現力に差がある項目については、以下の3モード（CLIの `--on-lossy` オプション等）を定義する。
+
+1. **`preserve`（既定・推奨）**：
+   * **インポート時（既存形式 → OIUDF）**：最も近い OIUDF 標準品詞へマッピングしたうえで、1対1で復元できない元品詞名や独自項目を `x-<format>-pos=<元品詞>` 等のベンダー拡張フラグに退避し、**他IME利用時の近似に関する警告**を出力する（同一形式への再エクスポート時は `x-<format>-pos` から完全復元できる）。変換不能な行（例：Gboard で `shortcut` が空の行）は警告を出してスキップする。
+2. **`warn`**：
+   * ベンダー拡張フラグ（`x-<format>-*`）を付与せず標準項目のみへ近似変換し、情報が落ちたすべての行について行番号付きの警告を出力する。
+3. **`strict`**：
+   * 1対1で変換できない品詞・変換不能なフィールド・文字数制限超過・改行置換などの情報欠落が1件でも発生した時点で、エラー終了（非ゼロ終了コード）する。
+
+---
+
+## 3. Mozc / Google 日本語入力（`mozc`）変換仕様
+
+### 読み込み規則（`mozc` → OIUDF）
+
+* **文字コード**：UTF-8（先頭BOMがあれば除去）。改行は `CRLF` / `LF` を受理。
+* **エスケープ**：Mozc TSV はバックスラッシュエスケープを持たないため、列内のリテラルな `\` はすべて OIUDF の `\\` として取り込む（顔文字 `\(^o^)/` も無損失で取り込める）。
+* **列数**：2〜4列を受理（3列目省略時は `名詞`）。5列目（Mozcの内部拡張列等）が存在する場合は警告を出して5列目以降を無視する。
+
+### Mozc 全品詞の完全対応表（全45種＋Google日本語入力・旧別名拡張）
+
+| Mozc / Google日本語入力 品詞名 | OIUDF `pos` | 追加 `flags` / 備考 | 1対1往復 |
+| :--- | :--- | :--- | :---: |
+| `名詞` | `noun` | | ○ |
+| `短縮よみ` | `snippet` | | ○ |
+| `サジェストのみ` | `noun` | `suggest_only` | ○ |
+| `候補のみ`（Google日本語入力） | `noun` | `suggest_only`（`preserve` 時は `x-mozc-pos=候補のみ`） | △ |
+| `抑制単語` | `noun` | `suppress` | ○ |
+| `固有名詞` | `proper` | | ○ |
+| `人名` | `proper:person` | | ○ |
+| `姓` | `proper:person:surname` | | ○ |
+| `名` | `proper:person:given` | | ○ |
+| `組織` | `proper:org` | | ○ |
+| `地名` | `proper:place` | | ○ |
+| `名詞サ変` | `noun:sahen` | | ○ |
+| `名詞形動` | `noun:adjectival` | | ○ |
+| `数` | `noun:number` | | ○ |
+| `アルファベット` | `noun:alphabet` | | ○ |
+| `記号` | `symbol` | | ○ |
+| `顔文字` | `symbol:kaomoji` | | ○ |
+| `副詞` | `adverb` | | ○ |
+| `連体詞` | `prenominal` | | ○ |
+| `接続詞` | `conjunction` | | ○ |
+| `感動詞` | `interjection` | | ○ |
+| `接頭語` | `prefix` | | ○ |
+| `助数詞` | `suffix:counter` | | ○ |
+| `接尾一般` | `suffix:general` | | ○ |
+| `接尾人名` | `suffix:person` | | ○ |
+| `接尾地名` | `suffix:place` | | ○ |
+| `動詞ワ行五段` | `verb:godan:wa` | | ○ |
+| `動詞カ行五段` | `verb:godan:ka` | | ○ |
+| `動詞サ行五段` | `verb:godan:sa` | | ○ |
+| `動詞タ行五段` | `verb:godan:ta` | | ○ |
+| `動詞ナ行五段` | `verb:godan:na` | | ○ |
+| `動詞マ行五段` | `verb:godan:ma` | | ○ |
+| `動詞ラ行五段` | `verb:godan:ra` | | ○ |
+| `動詞ガ行五段` | `verb:godan:ga` | | ○ |
+| `動詞バ行五段` | `verb:godan:ba` | | ○ |
+| `動詞ハ行四段` | `verb` | 文語活用（警告＋`x-mozc-pos=動詞ハ行四段`） | △ |
+| `動詞一段` | `verb:ichidan` | | ○ |
+| `動詞カ変` | `verb:kahen` | | ○ |
+| `動詞サ変` | `verb:sahen` | | ○ |
+| `動詞ザ変` | `verb:zuru` | | ○ |
+| `動詞ラ変` | `verb` | 文語活用（警告＋`x-mozc-pos=動詞ラ変`） | △ |
+| `形容詞` | `adjective` | | ○ |
+| `終助詞` | `particle:sentence-ending` | | ○ |
+| `句読点` | `symbol:punctuation` | | ○ |
+| `独立語` | `interjection` | `感動詞` と統合（警告＋`x-mozc-pos=独立語`） | △ |
+| `品詞なし` | `noun` | `名詞` と統合（警告＋`x-mozc-pos=品詞なし`） | △ |
+| `副詞可能`（旧別名） | `noun:adverbial` | | ○ |
+| `単漢字`（旧別名） | `noun:single-kanji` | | ○ |
+
+※表に存在しない未知の品詞文字列が出現した場合は、警告を出力し `noun`（`preserve` 時は `x-mozc-pos=<元文字列>` を付与）へフォールバックする。また、`動詞*` / `形容詞` で `reading` の末尾が終止形語尾と一致しないエントリは警告を出して `noun`（＋`x-mozc-pos`）へ退避する。
+
+### 書き出し規則（OIUDF → `mozc`）
+
+1. `flags` に `suppress`（`true`）があれば品詞を `抑制単語` とし、なければ `suggest_only`（`true`）があれば `サジェストのみ` とする。
+2. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。近似または `cost`/`lang`/`tag` フラグの破棄が生じる場合は警告を出す。
+3. Mozc TSV はフィールド内改行・タブを表現できないため、`reading`, `word`, `comment` に改行やタブが含まれる場合は警告（`strict` ではエラー）を出したうえで半角スペースに置換する。
+4. Mozc の上限（`reading`・`word`・`comment` 各最大 200 文字／UTF-8 500 バイト相当の安全上限：本コンバーターでは Mozc 実装に合わせ各 300 バイト超過で警告スキップ）を検査する。
+
+---
+
+## 4. Microsoft IME（`msime`）変換仕様
+
+### 読み込み規則（`msime` → OIUDF）
+
+* **文字コード**：明示指定（`utf-16le`, `cp932`, `utf-8`）、または `auto`（BOM `FF FE` なら UTF-16LE、BOM `EF BB BF` または妥当な UTF-8 なら UTF-8、それ以外は `cp932` としてデコード）。
+* **ヘッダ・コメント**：行頭が `!` で始まる行（`!Microsoft IME Dictionary Tool` 等）および空行を無視する。
+
+### MS-IME 全品詞の完全対応表
+
+| MS-IME 品詞名 | OIUDF `pos` | 備考（△は警告＋`x-msime-pos` 退避） | 1対1往復 |
+| :--- | :--- | :--- | :---: |
+| `名詞` | `noun` | | ○ |
+| `名詞非接尾` | `noun` | 接尾語非接続属性なし（△） | △ |
+| `さ変名詞` / `サ変名詞` | `noun:sahen` | | ○ |
+| `さ変名詞非接尾` | `noun:sahen` | 接尾語非接続属性なし（△） | △ |
+| `ざ変名詞` | `noun:sahen` | サ変へ近似（△） | △ |
+| `形動名詞` / `形容動詞` | `noun:adjectival` | | ○ |
+| `形動名詞非接尾` | `noun:adjectival` | 接尾語非接続属性なし（△） | △ |
+| `副詞的名詞` | `noun:adverbial` | | ○ |
+| `代名詞` | `pronoun` | | ○ |
+| `数詞` | `noun:number` | | ○ |
+| `冠数詞` | `prefix:number` | | ○ |
+| `単漢字` | `noun:single-kanji` | | ○ |
+| `固有名詞` / `その他固有名詞` | `proper` | `その他固有名詞` は△ | ○/△ |
+| `人名` | `proper:person` | | ○ |
+| `姓` | `proper:person:surname` | | ○ |
+| `名` | `proper:person:given` | | ○ |
+| `地名` | `proper:place` | | ○ |
+| `地名その他` | `proper:place` | `地名` へ統合（△） | △ |
+| `組織` / `会社・団体` | `proper:org` | | ○ |
+| `あわ行五段` / `ワ行五段` | `verb:godan:wa` | ※MS-IMEが語幹登録の場合は終止形語尾 `う` 補完（下記参照） | ○ |
+| `か行五段` / `カ行五段` | `verb:godan:ka` | 語尾 `く` | ○ |
+| `が行五段` / `ガ行五段` | `verb:godan:ga` | 語尾 `ぐ` | ○ |
+| `さ行五段` / `サ行五段` | `verb:godan:sa` | 語尾 `す` | ○ |
+| `た行五段` / `タ行五段` | `verb:godan:ta` | 語尾 `つ` | ○ |
+| `な行五段` / `ナ行五段` | `verb:godan:na` | 語尾 `ぬ` | ○ |
+| `ば行五段` / `バ行五段` | `verb:godan:ba` | 語尾 `ぶ` | ○ |
+| `ま行五段` / `マ行五段` | `verb:godan:ma` | 語尾 `む` | ○ |
+| `ら行五段` / `ラ行五段` | `verb:godan:ra` | 語尾 `る` | ○ |
+| `一段動詞` | `verb:ichidan` | 語尾 `る` | ○ |
+| `カ変動詞` | `verb:kahen` | | ○ |
+| `サ変動詞` | `verb:sahen` | | ○ |
+| `ザ変動詞` | `verb:zuru` | | ○ |
+| `五段動詞` | `verb` | 活用行未特定（△） | △ |
+| `形容詞` | `adjective` | 語尾 `い` | ○ |
+| `形容詞ガル` | `adjective` | ガル接続属性なし（△） | △ |
+| `形容動詞タル` | `noun:adjectival` | タル活用属性なし（△） | △ |
+| `副詞` | `adverb` | | ○ |
+| `連体詞` | `prenominal` | | ○ |
+| `接続詞` | `conjunction` | | ○ |
+| `感動詞` | `interjection` | | ○ |
+| `接頭語` | `prefix` | | ○ |
+| `姓名接頭語` | `prefix:person` | | ○ |
+| `地名接頭語` | `prefix:place` | | ○ |
+| `接尾語` | `suffix:general` | | ○ |
+| `姓名接尾語` | `suffix:person` | | ○ |
+| `地名接尾語` | `suffix:place` | | ○ |
+| `助数詞` | `suffix:counter` | | ○ |
+| `記号` | `symbol` | | ○ |
+| `顔文字` | `symbol:kaomoji` | | ○ |
+| `短縮よみ` | `snippet` | | ○ |
+| `慣用句` | `snippet` | `短縮よみ` と統合（△） | △ |
+
+※MS-IME テキスト辞書では五段・一段・形容詞が「終止形」で出力されるバージョンと「語幹」で書かれるケースがあるため、`reading` と `word` の双方が該当活用の終止形語尾で終わっていない場合は終止形語尾（`ラ行五段` なら `る`、`形容詞` なら `い`）を補完し警告を出力する。
+
+### 書き出し規則（OIUDF → `msime`）
+
+* 文字コードは既定で **UTF-16LE（BOM付）＋ CRLF**（オプションで UTF-8 出力も可）、先頭に `!Microsoft IME Dictionary Tool` ヘッダを出力する。
+* MS-IME は `suppress`（抑制単語）および `suggest_only` を持たないため、`suppress=true` の行は警告を出して出力から除外（`strict` ではエラー）し、`suggest_only=true` は `短縮よみ` へ近似して警告を出す。
+* MS-IME の文字数上限（読み最大 32 文字、語最大 60 文字）を超えるエントリは警告スキップする。
+
+---
+
+## 5. Gboard（`gboard`）変換仕様
+
+### 読み込み規則（`gboard` → OIUDF）
+
+* **文字コード**：UTF-8（先頭BOMがあれば除去）。`#` で始まる行（`# Gboard Dictionary version:1` / `version:2`）をコメントとして扱う。
+* **列解釈**：
+  * 3列（v1）：`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`、`pos = noun`。
+  * 4列（v2）：`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`, `col4 = gboard_pos`。
+* **空の `shortcut`**：Gboard では `shortcut`（1列目）を空にして単語のみ登録できるが、OIUDF は `reading` 必須のため、`col1` が空の行は警告を出してスキップする。
+* **言語タグ（`col3`）**：非空かつ妥当な BCP 47 タグ（例：`ja-JP`, `en-US`）であれば、すべての行が同一言語の場合は `#@lang` に集約し、混在する場合は各行の `lang=<tag>` フラグに設定する（空文字列＝全言語対象の場合は `lang` を付与しない）。
+
+### Gboard 品詞（v2 第4列）対応表
+
+| Gboard 品詞名 | OIUDF `pos` | 備考 | 1対1往復 |
+| :--- | :--- | :--- | :---: |
+| （空文字列 / 省略） | `noun` | | ○ |
+| `名詞` | `noun` | | ○ |
+| `人名` | `proper:person` | | ○ |
+| `姓` | `proper:person:surname` | | ○ |
+| `名` | `proper:person:given` | | ○ |
+| `地名` | `proper:place` | | ○ |
+| `団体` / `組織` | `proper:org` | | ○ |
+| `固有名詞` | `proper` | | ○ |
+| `動詞` | `verb` | 活用行情報なし | ○ |
+| `形容詞` | `adjective` | | ○ |
+| `形容動詞` | `noun:adjectival` | | ○ |
+| `サ変名詞` | `noun:sahen` | | ○ |
+| `副詞` | `adverb` | | ○ |
+| `助数詞` | `suffix:counter` | | ○ |
+| `接頭語` | `prefix` | | ○ |
+| `接尾語` | `suffix:general` | | ○ |
+| `短縮よみ` | `snippet` | | ○ |
+| `顔文字` | `symbol:kaomoji` | | ○ |
+| `記号` | `symbol` | | ○ |
+
+### 書き出し規則（OIUDF → `gboard`）
+
+* 先頭に `# Gboard Dictionary version:2` を出力し、UTF-8（BOMなし）・LF で `reading \t word \t lang \t gboard_pos` の4列を出力する。
+* `suppress=true` の行は Gboard に抑制機能がないため警告を出して除外する。`comment`、`cost`、`suggest_only` が存在する場合は情報欠落の警告を出す。

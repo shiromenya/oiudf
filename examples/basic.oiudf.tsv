@@ -1,0 +1,30 @@
+#@oiudf 0.2
+#@id com.example.common-sample
+#@name 共通ユーザー辞書サンプル
+#@version 0.2.0
+#@lang ja-JP
+#@license CC0-1.0
+#@updated 2027-01-01
+
+# 固有名詞（注釈不要な単語は3列で記述）
+めるたいぷ	Meltype	proper
+もずきー	Mozkey	proper
+やまさき	山崎	proper:person:surname	山﨑と区別
+
+# 活用語（動詞は終止形＋第3階層活用行、サ変名詞・形容動詞は語幹）
+ぐぐる	ググる	verb:godan:ra
+いく	行く	verb:godan:ka-sokuon
+りふぁくた	リファクタ	noun:sahen
+
+# 記号（行頭 # のエスケープ）と顔文字（バックスラッシュは必ず \\ にエスケープ）
+\#	♯	symbol	音楽記号
+しゃらっぷ	¯\\_(ツ)_/¯	symbol:kaomoji
+
+# スニペット（定型文・改行エスケープ）
+めーる	example@example.com	snippet	仕事用
+あいさつ	お世話になっております。\nよろしくお願いいたします。	snippet
+
+# 抑制単語・数値コスト・言語タグ・独自拡張
+ごへんかん	誤変換候補	noun		suppress
+ぷろぐらむ	プログラム	noun		cost=2000
+てすと	Test	noun:alphabet		cost=3000,lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST

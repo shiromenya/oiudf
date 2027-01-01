@@ -1,0 +1,28 @@
+#@oiudf 0.2
+#@name 最初の名前
+#@name 上書き後の名前
+
+# 同一 (reading, word) でも品詞が違えば共存、同一3つ組は初出位置を維持して後勝ち上書き（警告1）
+やまさき	山崎	proper:person:surname	初出
+やまさき	山崎	proper:place	地名
+やまさき	山崎	proper:person:surname	山﨑と区別
+
+# データ行以降の #@ は通常のコメントとして無視（警告なし）
+#@name これは無視されるべき
+
+# 以下はすべて行レベルの構文・検証エラーとして警告スキップされる（計15件）
+かおもじ	\(^o^)/	symbol:kaomoji
+まつび	trailing\	symbol
+にほんごひんし	山崎	名詞
+じーぼーどごごう	東京	ja-JP	地名
+ごだんみしてい	ググる	verb:godan
+ごびふせいごう	テスト	verb:godan:ra
+ふせいこすと1	単語	noun		cost=99999
+ふせいこすと2	単語	noun		cost=high
+ふせいこすと3	単語	noun		cost
+ふせいしんぎ	単語	noun		suppress=yes
+からようそ	単語	noun		suppress,
+みちふらぐ	単語	noun		unknown_flag=1
+よじょうれつ	単語	noun	コメント	suppress	6列目
+たぶなし不正行
+	単語のみ	noun

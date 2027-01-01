@@ -1,0 +1,23 @@
+{
+  "directives": {
+    "oiudf": "0.2",
+    "name": "上書き後の名前"
+  },
+  "entries": [
+    {
+      "reading": "やまさき",
+      "word": "山崎",
+      "pos": "proper:person:surname",
+      "comment": "山﨑と区別",
+      "flags": {}
+    },
+    {
+      "reading": "やまさき",
+      "word": "山崎",
+      "pos": "proper:place",
+      "comment": "地名",
+      "flags": {}
+    }
+  ],
+  "warning_count": 17
+}
