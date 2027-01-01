@@ -1,0 +1,68 @@
+{
+  "directives": {
+    "oiudf": "0.2",
+    "lang": "ja-JP"
+  },
+  "entries": [
+    {
+      "reading": "てすと",
+      "word": "Test",
+      "pos": "noun:alphabet",
+      "comment": "",
+      "flags": {
+        "lang": "ja-JP"
+      }
+    },
+    {
+      "reading": "てすと",
+      "word": "Test",
+      "pos": "noun:alphabet",
+      "comment": "",
+      "flags": {
+        "lang": "en-US"
+      }
+    },
+    {
+      "reading": "てすと",
+      "word": "Test",
+      "pos": "noun:alphabet",
+      "comment": "",
+      "flags": {
+        "word_lang": "en-US"
+      }
+    },
+    {
+      "reading": "きょうつう",
+      "word": "共通記号",
+      "pos": "symbol",
+      "comment": "",
+      "flags": {
+        "lang": "*"
+      }
+    },
+    {
+      "reading": "かおもじ",
+      "word": "¯\\_(ツ)_/¯",
+      "pos": "symbol:kaomoji",
+      "comment": "マージ後",
+      "flags": {
+        "lang": "ja-JP",
+        "tag": [
+          "dev",
+          "fun",
+          "kaomoji"
+        ]
+      }
+    },
+    {
+      "reading": "たいわん",
+      "word": "臺灣",
+      "pos": "proper:place",
+      "comment": "",
+      "flags": {
+        "lang": "zh-Hant-TW"
+      }
+    }
+  ],
+  "warning_count": 4
+}

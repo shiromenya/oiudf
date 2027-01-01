@@ -14,13 +14,13 @@ from pathlib import Path
 from typing import Any
 
 from oiudf import (
-    BCP47_RE,
     JA_VERB_ENDINGS,
     Document,
     Entry,
     OiudfFormatError,
     WarningMessage,
     find_forbidden_char,
+    normalize_bcp47,
     normalize_nfc,
     read_oiudf_file,
     resolve_pos_with_fallback,
@@ -347,17 +347,25 @@ def _decode_legacy_bytes(raw: bytes, encoding: str) -> str:
 
 def _upsert_entry(
     doc: Document,
-    entry_index: dict[tuple[str, str, str], int],
+    entry_index: dict[tuple[str, str, str, str, str], int],
     entry: Entry,
     line_no: int,
 ) -> None:
-    key = (entry.reading, entry.word, entry.pos)
+    default_lang = doc.directives.get("lang", "*")
+    effective_lang = str(entry.flags.get("lang", default_lang))
+    word_lang = str(entry.flags.get("word_lang", ""))
+    key = (entry.reading, entry.word, entry.pos, effective_lang, word_lang)
     if key in entry_index:
         doc.warnings.append(
             WarningMessage(
-                line_no, f"重複エントリ ({entry.reading}, {entry.word}, {entry.pos}) を上書きしました"
+                line_no,
+                f"重複エントリ ({entry.reading}, {entry.word}, {entry.pos}, {effective_lang}, {word_lang}) を上書きしました",
             )
         )
+        prev = doc.entries[entry_index[key]]
+        merged_tags = sorted(set(prev.flags.get("tag", [])) | set(entry.flags.get("tag", [])))
+        if merged_tags:
+            entry.flags["tag"] = merged_tags
         doc.entries[entry_index[key]] = entry
     else:
         entry_index[key] = len(doc.entries)
@@ -371,7 +379,7 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
         lines.pop()
 
     doc = Document(directives={"oiudf": "0.2", "lang": "ja-JP"})
-    entry_index: dict[tuple[str, str, str], int] = {}
+    entry_index: dict[tuple[str, str, str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
         if not raw_line or all(c in (" ", "\u3000") for c in raw_line) or raw_line.startswith("#"):
@@ -534,7 +542,7 @@ def import_msime(
         lines.pop()
 
     doc = Document(directives={"oiudf": "0.2", "lang": "ja-JP"})
-    entry_index: dict[tuple[str, str, str], int] = {}
+    entry_index: dict[tuple[str, str, str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
         if not raw_line or all(c in (" ", "\u3000") for c in raw_line) or raw_line.startswith("!"):
@@ -794,7 +802,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             if on_lossy == "preserve":
                 flags["x-gboard-pos"] = gb_pos
 
-        valid_lang = lang if (lang and BCP47_RE.match(lang)) else ""
+        valid_lang = normalize_bcp47(lang) or "" if lang else ""
         if lang and not valid_lang:
             _record_lossy(doc.warnings, line_no, f"不正な言語タグ '{lang}' を無視しました", on_lossy)
 
@@ -805,7 +813,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
     if uniform_lang:
         doc.directives["lang"] = uniform_lang
 
-    entry_index: dict[tuple[str, str, str], int] = {}
+    entry_index: dict[tuple[str, str, str, str, str], int] = {}
     for line_no, shortcut, word, pos, valid_lang, flags in parsed_rows:
         if valid_lang and not uniform_lang:
             flags["lang"] = valid_lang
@@ -822,7 +830,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
 def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list[WarningMessage]]:
     warnings: list[WarningMessage] = []
     out_lines = ["# Gboard Dictionary version:2"]
-    default_lang = doc.directives.get("lang", "")
+    default_lang = doc.directives.get("lang", "*")
 
     for idx, entry in enumerate(doc.entries, start=1):
         if entry.reading.startswith("#"):
@@ -874,7 +882,8 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
                 "Gboard形式では改行・タブを含められないため半角スペースへ置換しました",
                 on_lossy,
             )
-        lang = str(entry.flags.get("lang", default_lang))
+        eff_lang = str(entry.flags.get("lang", default_lang))
+        lang = "" if eff_lang == "*" else eff_lang
         r = entry.reading.replace("\r", "").replace("\n", " ").replace("\t", " ")
         w = entry.word.replace("\r", "").replace("\n", " ").replace("\t", " ")
         out_lines.append(f"{r}\t{w}\t{lang}\t{gb_pos}")

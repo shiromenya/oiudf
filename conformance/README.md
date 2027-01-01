@@ -16,6 +16,7 @@
 | `04_bom_crlf_nfd` | UTF-8 BOM 除去、CRLF 正規化、Unicode NFD→NFC 正規化および正規化後の重複検出 |
 | `05_requires_recommends_forward_compat` | `#@oiudf 0.3` / `#@oiudf-requires 0.2` / `#@oiudf-recommends 0.3` による互換フォールバックモード（未知標準ディレクティブ・未知標準フラグ・未知細分類品詞の警告付き処理とラウンドトリップ） |
 | `06_compat_kanji_security_source` | `word` の CJK 互換漢字（`U+FA19` 神・`U+FA26` 都・`U+F9DC` 隆・`U+FA10` 塚）非NFC保持と新字共存、複数 `#@source` の配列保持・往復、禁止制御文字（ESC/BEL）および双方向制御文字（RLO/LRI）の警告スキップ |
+| `07_lang_word_lang_tag_bcp47` | 入力言語 `lang`・単語言語 `word_lang`・全言語対象 `lang=*`、5つ組主キー共存、`tag` 複数指定と重複マージ、BCP 47 文法検証と大文字小文字正規化（`JA-jp`→`ja-JP` 等） |
 
 ### 2. `parser/errors/` — ファイル全体の拒否テスト
 
@@ -29,6 +30,7 @@
 * `err_06_unknown_directive_strict.tsv`：`parser >= recommends`（完全対応モード）での未知標準ディレクティブ拒否
 * `err_07_requires_too_high.tsv`：`parser < requires`（`#@oiudf-requires 0.3`）のバージョン拒否
 * `err_08_invalid_requires_order.tsv`：`requires <= recommends <= oiudf` 違反の拒否
+* `err_09_invalid_header_lang.tsv`：不正な BCP 47 言語タグ（`#@lang 123`）の拒否
 
 ### 3. `converters/` — 外部形式コンバーター（`CONVERTERS.md`）テスト
 

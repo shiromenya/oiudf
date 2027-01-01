@@ -75,7 +75,9 @@
       "flags": {
         "cost": 0,
         "lang": "en-US",
-        "tag": "dev,team",
+        "tag": [
+          "dev,team"
+        ],
         "x-demo-bool": true,
         "x-demo-str": "true",
         "x-demo-url": "https://example.com/?a=1&b=2,3"

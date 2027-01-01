@@ -32,7 +32,7 @@ OIUDF `v0.2-draft` は、**単一の厳格な正規形式（Canonical Format）*
 あいさつ	お世話になっております。\nよろしくお願いいたします。	snippet
 ごへんかん	誤変換候補	noun		suppress
 ぷろぐらむ	プログラム	noun		cost=2000
-てすと	Test	noun:alphabet		cost=3000,lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST
+てすと	Test	noun:alphabet		cost=3000,word_lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST
 ```
 
 ## リポジトリ構成

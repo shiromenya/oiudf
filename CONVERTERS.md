@@ -110,7 +110,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 ### 書き出し規則（OIUDF → `mozc`）
 
 1. `flags` に `suppress`（`true`）があれば品詞を `抑制単語` とし、なければ `suggest_only`（`true`）があれば `サジェストのみ` とする。
-2. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。品詞の近似、および Mozc 形式で表現できないすべてのフラグ（`cost`・`lang`・`tag`、使用されなかった `suggest_only`、および復元に使用された `x-mozc-pos` 以外のすべての `x-*` フラグ）の破棄が生じる場合は必ず lossy 警告を出力する（`--on-lossy strict` 時はエラー終了）。
+2. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。品詞の近似、および Mozc 形式で表現できないすべてのフラグ（`cost`・`lang`・`word_lang`・`tag`、使用されなかった `suggest_only`、および復元に使用された `x-mozc-pos` 以外のすべての `x-*` フラグ）の破棄が生じる場合は必ず lossy 警告を出力する（`--on-lossy strict` 時はエラー終了）。
 3. Mozc TSV は行頭 `#` をコメント行とみなすため、`reading` が `#` で始まるエントリは取り込めない。該当行は lossy 警告を出して出力をスキップする（`strict` ではエラー）。
 4. Mozc TSV はフィールド内改行・タブを表現できないため、`reading`, `word`, `comment` に改行やタブが含まれる場合は警告（`strict` ではエラー）を出したうえで半角スペースに置換する。
 5. Mozc 実装（`user_dictionary_util.cc` のフィールド長上限）に合わせ、`reading`, `word`, `comment` のいずれかが UTF-8 で **300 バイト** を超えるエントリは警告を出してスキップする（`strict` ではエラー）。
@@ -197,7 +197,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 * 文字コードは既定で **UTF-16LE（BOM付）＋ CRLF**（オプションで UTF-8 出力も可）、先頭に `!Microsoft IME Dictionary Tool` ヘッダを出力する。
 * `suppress=true` の行は品詞を `抑制単語` として出力する。`suggest_only=true` は MS-IME に直接の品詞がないため `短縮よみ` へ近似して lossy 警告を出す。
-* MS-IME 形式で表現できないすべてのフラグ（`cost`・`lang`・`tag`、復元に使用された `x-msime-pos` 以外のすべての `x-*` フラグ）の破棄、およびフィールド内改行・タブのスペース置換が生じた場合は必ず lossy 警告を出す（`strict` ではエラー）。
+* MS-IME 形式で表現できないすべてのフラグ（`cost`・`lang`・`word_lang`・`tag`、復元に使用された `x-msime-pos` 以外のすべての `x-*` フラグ）の破棄、およびフィールド内改行・タブのスペース置換が生じた場合は必ず lossy 警告を出す（`strict` ではエラー）。
 * MS-IME は行頭 `!` をヘッダ・コメント行とみなすため、`reading` が `!` で始まるエントリは lossy 警告を出して出力をスキップする（`strict` ではエラー）。
 * MS-IME の文字数上限（読み最大 32 文字、語最大 60 文字）を超えるエントリは警告スキップする（`strict` ではエラー）。
 
@@ -213,7 +213,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
   * `version:2`：4列構成（`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`, `col4 = gboard_pos`）。
   * ヘッダーが存在しない場合、または未知のバージョン番号（例：`version:3`）の場合は警告を出力し（`strict` ではエラー）、`version:2` 相当として読み込む。
 * **空の `shortcut`**：Gboard では `shortcut`（1列目）を空にして単語のみ登録できるが、OIUDF は `reading` 必須のため、`col1` が空の行は警告を出してスキップする。
-* **言語タグ（`col3`）**：非空かつ妥当な BCP 47 タグ（例：`ja-JP`, `en-US`）であれば、すべての行が同一言語の場合は `#@lang` に集約し、混在する場合は各行の `lang=<tag>` フラグに設定する（空文字列＝全言語対象の場合は `lang` を付与しない）。
+* **言語タグ（`col3`）**：入力言語（`lang`）として取り込む。非空かつ妥当な BCP 47 タグは RFC 5646 に従って大文字小文字を正規化し、全行が同一の非空言語なら `#@lang` に集約、混在する場合は各行の `lang=<tag>` フラグに設定する。空文字列（全言語対象）は、`#@lang` を設定しない場合は `lang` 省略（実効 `*`）とし、`#@lang` がある場合は `lang=*` として扱う。
 
 ### Gboard 品詞（v2 第4列）対応表
 
@@ -242,6 +242,6 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 ### 書き出し規則（OIUDF → `gboard`）
 
-* 先頭に `# Gboard Dictionary version:2` を出力し、UTF-8（BOMなし）・LF で `reading \t word \t lang \t gboard_pos` の4列を出力する。
+* 先頭に `# Gboard Dictionary version:2` を出力し、UTF-8（BOMなし）・LF で `reading \t word \t lang \t gboard_pos` の4列を出力する。3列目にはエントリの**実効 `lang`** を出力し、全言語対象（`*` または未指定）は空文字列 `""` に戻す。
 * Gboard は行頭 `#` をコメント行とみなすため、`reading` が `#` で始まるエントリは lossy 警告を出して出力をスキップする（`strict` ではエラー）。
-* `suppress=true` の行は Gboard に抑制機能がないため lossy 警告を出して除外する（`strict` ではエラー）。`comment` の破棄、Gboard で表現できないすべてのフラグ（`cost`・`suggest_only`・`tag`、および復元に使用された `x-gboard-pos` 以外のすべての `x-*` フラグ）の破棄、ならびにフィールド内改行・タブのスペース置換が生じた場合も必ず lossy 警告を出す（`strict` ではエラー）。
+* `suppress=true` の行は Gboard に抑制機能がないため lossy 警告を出して除外する（`strict` ではエラー）。`comment` の破棄、Gboard で表現できないすべてのフラグ（`cost`・`suggest_only`・`word_lang`・`tag`、および復元に使用された `x-gboard-pos` 以外のすべての `x-*` フラグ）の破棄、ならびにフィールド内改行・タブのスペース置換が生じた場合も必ず lossy 警告を出す（`strict` ではエラー）。
