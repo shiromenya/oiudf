@@ -367,6 +367,11 @@ def _finalize_header(
             f"Unsupported OIUDF version: file requires {req_ver[0]}.{req_ver[1]}, "
             f"parser supports {SUPPORTED_MAJOR}.{SUPPORTED_MINOR}"
         )
+    if oiudf_ver[0] == 0 and oiudf_ver < PARSER_VERSION:
+        raise OiudfFormatError(
+            f"Incompatible older draft version {oiudf_ver[0]}.{oiudf_ver[1]} "
+            f"(parser supports {SUPPORTED_MAJOR}.{SUPPORTED_MINOR})"
+        )
 
     forward_compat = PARSER_VERSION < rec_ver
 
