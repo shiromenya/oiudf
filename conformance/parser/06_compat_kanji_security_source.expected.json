@@ -1,0 +1,48 @@
+{
+  "directives": {
+    "oiudf": "0.2",
+    "license": "CC-BY-SA-4.0",
+    "source": [
+      "データA | https://example.com/a | CC-BY-SA-4.0",
+      "データB | https://example.com/b | CC0-1.0"
+    ]
+  },
+  "entries": [
+    {
+      "reading": "かみ",
+      "word": "\ufa19",
+      "pos": "noun",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "かみ",
+      "word": "神",
+      "pos": "noun",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "みやこ",
+      "word": "\ufa26",
+      "pos": "noun",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "たかし",
+      "word": "\uf9dc",
+      "pos": "proper:person:given",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "つか",
+      "word": "\ufa10",
+      "pos": "noun",
+      "comment": "",
+      "flags": {}
+    }
+  ],
+  "warning_count": 4
+}

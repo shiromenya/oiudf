@@ -381,9 +381,9 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
 
         cols = raw_line.split("\t")
         reading = normalize_nfc(cols[0])
-        word = normalize_nfc(cols[1]) if len(cols) > 1 else ""
+        word = cols[1] if len(cols) > 1 else ""
         mozc_pos = normalize_nfc(cols[2]) if len(cols) > 2 and cols[2] != "" else "名詞"
-        comment = normalize_nfc(cols[3]) if len(cols) > 3 else ""
+        comment = cols[3] if len(cols) > 3 else ""
 
         if not reading or not word:
             _record_lossy(doc.warnings, line_no, "読みまたは単語が空のためスキップしました", on_lossy)
@@ -442,6 +442,15 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
     out_lines: list[str] = []
 
     for idx, entry in enumerate(doc.entries, start=1):
+        if entry.reading.startswith("#"):
+            _record_lossy(
+                warnings,
+                idx,
+                "Mozc形式では行頭が '#' で始まる読みはコメント行と誤認されるためスキップしました",
+                on_lossy,
+            )
+            continue
+
         consumed_flags: set[str] = set()
 
         if entry.flags.get("suppress") is True:
@@ -526,9 +535,9 @@ def import_msime(
 
         cols = raw_line.split("\t")
         reading = normalize_nfc(cols[0])
-        word = normalize_nfc(cols[1]) if len(cols) > 1 else ""
+        word = cols[1] if len(cols) > 1 else ""
         ms_pos = normalize_nfc(cols[2]) if len(cols) > 2 and cols[2] != "" else "名詞"
-        comment = normalize_nfc(cols[3]) if len(cols) > 3 else ""
+        comment = cols[3] if len(cols) > 3 else ""
 
         if not reading or not word:
             _record_lossy(doc.warnings, line_no, "読みまたは単語が空のためスキップしました", on_lossy)
@@ -599,6 +608,15 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
     out_lines = ["!Microsoft IME Dictionary Tool", ""]
 
     for idx, entry in enumerate(doc.entries, start=1):
+        if entry.reading.startswith("!"):
+            _record_lossy(
+                warnings,
+                idx,
+                "MS-IME形式では行頭が '!' で始まる読みはヘッダ・コメント行と誤認されるためスキップしました",
+                on_lossy,
+            )
+            continue
+
         consumed_flags: set[str] = set()
 
         if entry.flags.get("suppress") is True:
@@ -698,7 +716,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             continue
 
         shortcut = normalize_nfc(cols[0])
-        word = normalize_nfc(cols[1])
+        word = cols[1]
         lang = normalize_nfc(cols[2]) if len(cols) > 2 else ""
         if gboard_version == 1:
             if len(cols) > 3 and cols[3]:
@@ -778,6 +796,15 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
     default_lang = doc.directives.get("lang", "")
 
     for idx, entry in enumerate(doc.entries, start=1):
+        if entry.reading.startswith("#"):
+            _record_lossy(
+                warnings,
+                idx,
+                "Gboard形式では行頭が '#' で始まる読みはコメント行と誤認されるためスキップしました",
+                on_lossy,
+            )
+            continue
+
         if entry.flags.get("suppress") is True:
             _record_lossy(warnings, idx, "Gboardは抑制単語に非対応のため出力をスキップしました", on_lossy)
             continue
