@@ -34,10 +34,12 @@ CANONICAL_DIRECTIVE_ORDER = (
     "author",
     "url",
     "license",
+    "source",
     "updated",
 )
 STANDARD_DIRECTIVES = set(CANONICAL_DIRECTIVE_ORDER)
 VERSION_DIRECTIVES = {"oiudf", "oiudf-requires", "oiudf-recommends"}
+MULTI_VALUE_DIRECTIVES = {"source"}
 
 DIRECTIVE_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
 VENDOR_KEY_RE = re.compile(r"^x-[a-z0-9]+-[a-z0-9_-]+$")
@@ -170,7 +172,7 @@ class WarningMessage:
 
 @dataclass
 class Document:
-    directives: dict[str, str] = field(default_factory=dict)
+    directives: dict[str, Any] = field(default_factory=dict)
     entries: list[Entry] = field(default_factory=list)
     warnings: list[WarningMessage] = field(default_factory=list)
 
@@ -184,6 +186,22 @@ class Document:
 
 def normalize_nfc(text: str) -> str:
     return unicodedata.normalize("NFC", text)
+
+
+def find_forbidden_char(text: str) -> str | None:
+    """Return U+XXXX if text contains forbidden C0/C1 control or Bidi control chars."""
+    for ch in text:
+        cp = ord(ch)
+        if (
+            (0x0000 <= cp <= 0x0008)
+            or (0x000B <= cp <= 0x000C)
+            or (0x000E <= cp <= 0x001F)
+            or (0x007F <= cp <= 0x009F)
+            or (0x202A <= cp <= 0x202E)
+            or (0x2066 <= cp <= 0x2069)
+        ):
+            return f"U+{cp:04X}"
+    return None
 
 
 def decode_utf8_strict(raw: bytes) -> str:
@@ -376,23 +394,34 @@ def _finalize_header(
     forward_compat = PARSER_VERSION < rec_ver
 
     for line_no, key, value in raw_directives:
+        bad = find_forbidden_char(value)
+        if bad is not None:
+            raise OiudfFormatError(
+                f"Forbidden control/bidi character {bad} in directive '#@{key}' at line {line_no}"
+            )
         if key in VERSION_DIRECTIVES:
             continue
         if not DIRECTIVE_KEY_RE.match(key):
             raise OiudfFormatError(f"Invalid directive key syntax at line {line_no}: '#@{key}'")
 
-        if key in STANDARD_DIRECTIVES:
-            norm_val = normalize_nfc(value)
-            if key == "lang" and (not norm_val or not BCP47_RE.match(norm_val)):
+        if key in MULTI_VALUE_DIRECTIVES:
+            if not value:
                 doc.warnings.append(
-                    WarningMessage(line_no, f"不正な #@lang 値 '{norm_val}' を無視しました")
+                    WarningMessage(line_no, f"空の #@{key} ディレクティブを無視しました")
+                )
+                continue
+            doc.directives.setdefault(key, []).append(value)
+        elif key in STANDARD_DIRECTIVES:
+            if key == "lang" and (not value or not BCP47_RE.match(value)):
+                doc.warnings.append(
+                    WarningMessage(line_no, f"不正な #@lang 値 '{value}' を無視しました")
                 )
                 continue
             if key in doc.directives:
                 doc.warnings.append(
                     WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
                 )
-            doc.directives[key] = norm_val
+            doc.directives[key] = value
         elif key.startswith("x-"):
             if not VENDOR_KEY_RE.match(key):
                 raise OiudfFormatError(
@@ -402,7 +431,7 @@ def _finalize_header(
                 doc.warnings.append(
                     WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
                 )
-            doc.directives[key] = normalize_nfc(value)
+            doc.directives[key] = value
         else:
             if forward_compat:
                 doc.warnings.append(
@@ -488,7 +517,10 @@ def _parse_flags(
                 continue
             raise FieldSyntaxError(f"未知または不正なフラグキーです: '{key}'")
 
-        val = normalize_nfc(unescape_flag_value(raw_val)) if has_eq else ""
+        val = unescape_flag_value(raw_val) if has_eq else ""
+        bad_flag_ch = find_forbidden_char(val)
+        if bad_flag_ch is not None:
+            raise FieldSyntaxError(f"フラグ値に禁止された制御/双方向文字 ({bad_flag_ch}) が含まれています")
 
         if key in seen_keys:
             warnings.append(
@@ -565,8 +597,13 @@ def parse_oiudf(text: str) -> Document:
             header_finalized = True
             forward_compat = _finalize_header(raw_directives, doc)
 
-        if "\x00" in raw_line:
-            doc.warnings.append(WarningMessage(line_no, "NUL文字を含むためスキップしました"))
+        bad_raw = find_forbidden_char(raw_line)
+        if bad_raw is not None:
+            doc.warnings.append(
+                WarningMessage(
+                    line_no, f"禁止された制御/双方向文字 ({bad_raw}) を含むためスキップしました"
+                )
+            )
             continue
 
         cols = raw_line.split("\t")
@@ -583,13 +620,20 @@ def parse_oiudf(text: str) -> Document:
 
         try:
             reading = normalize_nfc(unescape_field(cols[0]))
-            word = normalize_nfc(unescape_field(cols[1]))
-            raw_pos = normalize_nfc(cols[2]) if len(cols) > 2 and cols[2] != "" else "noun"
-            comment = normalize_nfc(unescape_field(cols[3])) if len(cols) > 3 else ""
+            word = unescape_field(cols[1])
+            raw_pos = cols[2] if len(cols) > 2 and cols[2] != "" else "noun"
+            comment = unescape_field(cols[3]) if len(cols) > 3 else ""
             raw_flags = cols[4] if len(cols) > 4 else ""
 
             if not reading or not word:
                 raise FieldSyntaxError("reading または word が空文字列です")
+
+            for field_val in (reading, word, comment):
+                bad_ch = find_forbidden_char(field_val)
+                if bad_ch is not None:
+                    raise FieldSyntaxError(
+                        f"禁止された制御/双方向文字 ({bad_ch}) が含まれています"
+                    )
 
             pos = _validate_pos(
                 raw_pos, reading, line_no, doc.warnings, forward_compat=forward_compat
@@ -653,6 +697,10 @@ def serialize_oiudf(doc: Document) -> str:
     for key in CANONICAL_DIRECTIVE_ORDER:
         if key in directives:
             val = directives[key]
+            if key in MULTI_VALUE_DIRECTIVES and isinstance(val, list):
+                for item in val:
+                    lines.append(f"#@{key} {item}" if item != "" else f"#@{key}")
+                continue
             if key in VERSION_DIRECTIVES:
                 val = val.split("-", 1)[0]
             lines.append(f"#@{key} {val}" if val != "" else f"#@{key}")

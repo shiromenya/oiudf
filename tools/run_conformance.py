@@ -166,6 +166,36 @@ def main() -> int:
             failed += 1
             print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on dropped tag/x-* flags!")
 
+    # 3e. Comment-prefix readings (# for Mozc/Gboard, ! for MS-IME) must warn & skip (abort in strict)
+    hash_doc = parse_oiudf("#@oiudf 0.2\n\\#include\t#include <stdio.h>\tsnippet\n")
+    for name, fn in (("mozc", export_mozc), ("gboard", export_gboard)):
+        try:
+            fn(hash_doc, on_lossy="strict")
+        except ConversionAbortedError:
+            out_txt, warns = fn(hash_doc, on_lossy="warn")
+            if not warns or "#include\t" in out_txt:
+                failed += 1
+                print(f"[FAIL] export_{name} did not skip '#' reading with warning")
+            else:
+                print(f"[PASS] export_{name} '#' reading skip & strict abort OK")
+        else:
+            failed += 1
+            print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on '#' reading!")
+
+    bang_doc = parse_oiudf("#@oiudf 0.2\n!important\t!important\tsnippet\n")
+    try:
+        export_msime(bang_doc, on_lossy="strict")
+    except ConversionAbortedError:
+        out_txt, warns = export_msime(bang_doc, on_lossy="warn")
+        if not warns or "!important\t" in out_txt:
+            failed += 1
+            print("[FAIL] export_msime did not skip '!' reading with warning")
+        else:
+            print("[PASS] export_msime '!' reading skip & strict abort OK")
+    else:
+        failed += 1
+        print("[FAIL] export_msime --on-lossy strict did NOT abort on '!' reading!")
+
     # 4. Examples check
     ex_basic = read_oiudf_file(repo_root / "examples" / "basic.oiudf.tsv")
     if ex_basic.warnings:

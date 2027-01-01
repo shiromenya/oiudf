@@ -15,6 +15,7 @@
 | `03_dedup_and_validation_warnings` | `(reading, word, pos)` 初出位置維持の後勝ち上書き、未定義エスケープ `\(^o^)/` や単独末尾 `\` の拒否、日本語品詞や `ja-JP`・`verb:godan` 第2階層止まり・未知細分類品詞（完全対応モード時）・語尾不整合の拒否、不正フラグ・6列行のスキップ |
 | `04_bom_crlf_nfd` | UTF-8 BOM 除去、CRLF 正規化、Unicode NFD→NFC 正規化および正規化後の重複検出 |
 | `05_requires_recommends_forward_compat` | `#@oiudf 0.3` / `#@oiudf-requires 0.2` / `#@oiudf-recommends 0.3` による互換フォールバックモード（未知標準ディレクティブ・未知標準フラグ・未知細分類品詞の警告付き処理とラウンドトリップ） |
+| `06_compat_kanji_security_source` | `word` の CJK 互換漢字（`U+FA19` 神・`U+FA26` 都・`U+F9DC` 隆・`U+FA10` 塚）非NFC保持と新字共存、複数 `#@source` の配列保持・往復、禁止制御文字（ESC/BEL）および双方向制御文字（RLO/LRI）の警告スキップ |
 
 ### 2. `parser/errors/` — ファイル全体の拒否テスト
 
