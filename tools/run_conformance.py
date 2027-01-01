@@ -93,7 +93,6 @@ def main() -> int:
             failed += 1
             print("[FAIL] converters/mozc round-trip POS restoration failed")
         else:
-            # Verify --on-lossy strict aborts on lossy Mozc input
             try:
                 import_mozc(mozc_raw, on_lossy="strict")
             except ConversionAbortedError:
@@ -102,7 +101,7 @@ def main() -> int:
                 failed += 1
                 print("[FAIL] converters/mozc_in.tsv strict mode did not abort on lossy POS")
 
-    # 3b. MS-IME (UTF-16LE with BOM)
+    # 3b. MS-IME (UTF-16LE with BOM, including 抑制単語 / さ変形動名詞 / 独立語)
     msime_raw = (conv_dir / "msime_utf16le.txt").read_bytes()
     msime_expected = json.loads((conv_dir / "msime_in.expected.json").read_text(encoding="utf-8"))
     msime_doc = import_msime(msime_raw, encoding="auto", on_lossy="preserve")
@@ -113,13 +112,20 @@ def main() -> int:
         print("  Actual:  ", json.dumps(msime_doc.to_dict(), ensure_ascii=False))
     else:
         msime_exported, _ = export_msime(msime_doc, on_lossy="preserve")
-        if "だい\t第\t冠数詞" not in msime_exported or "ひせつび\t非接尾語\t名詞非接尾" not in msime_exported:
+        required_msime = (
+            "だい\t第\t冠数詞",
+            "ひせつび\t非接尾語\t名詞非接尾",
+            "ごへんかん\t誤変換候補\t抑制単語",
+            "あんしん\t安心\tさ変形動名詞",
+            "はい\tはい\t独立語",
+        )
+        if any(line not in msime_exported for line in required_msime):
             failed += 1
             print("[FAIL] converters/msime round-trip POS restoration failed")
         else:
             print("[PASS] converters/msime_utf16le.txt (UTF-16LE import & round-trip OK)")
 
-    # 3c. Gboard v2
+    # 3c. Gboard v2 + v1 header enforcement
     gb_raw = (conv_dir / "gboard_v2.txt").read_bytes()
     gb_expected = json.loads((conv_dir / "gboard_v2.expected.json").read_text(encoding="utf-8"))
     gb_doc = import_gboard(gb_raw, on_lossy="preserve")
@@ -134,7 +140,31 @@ def main() -> int:
             failed += 1
             print("[FAIL] converters/gboard export failed")
         else:
-            print("[PASS] converters/gboard_v2.txt (import, empty-shortcut warning, export OK)")
+            gb_v1_doc = import_gboard(
+                b"# Gboard Dictionary version:1\n\xe3\x81\x82\t\xe4\xba\x9c\tja-JP\t\xe5\xa7\x93\n",
+                on_lossy="preserve",
+            )
+            if gb_v1_doc.entries[0].pos != "noun" or len(gb_v1_doc.warnings) != 1:
+                failed += 1
+                print("[FAIL] converters/gboard version:1 did not ignore 4th column with warning")
+            else:
+                print("[PASS] converters/gboard_v2.txt & version:1 header check OK")
+
+    # 3d. Export --on-lossy strict must abort on dropped tag / x-* flags across ALL 3 exporters
+    lossy_doc = parse_oiudf("#@oiudf 0.2\nあ\t亜\tnoun\t\ttag=dev,x-demo-flag\n")
+    for name, fn in (("mozc", export_mozc), ("msime", export_msime), ("gboard", export_gboard)):
+        try:
+            fn(lossy_doc, on_lossy="strict")
+        except ConversionAbortedError:
+            _, warns = fn(lossy_doc, on_lossy="warn")
+            if not warns:
+                failed += 1
+                print(f"[FAIL] export_{name} did not emit warnings for dropped tag/x-* flags")
+            else:
+                print(f"[PASS] export_{name} strict abort & warn on dropped tag/x-* flags OK")
+        else:
+            failed += 1
+            print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on dropped tag/x-* flags!")
 
     # 4. Examples check
     ex_basic = read_oiudf_file(repo_root / "examples" / "basic.oiudf.tsv")

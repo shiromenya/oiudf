@@ -8,7 +8,6 @@
 #@url https://example.com/dict#readme
 #@license CC0-1.0
 #@updated 2027-01-01
-#@typo-unknown 未知の標準ディレクティブは警告を出して無視
 #@x-demo-meta custom-value
 
 めるたいぷ	Meltype	proper
@@ -17,4 +16,3 @@
 ぐぐる	ググる	verb:godan:ra
 いく	行く	verb:godan:ka-sokuon
 ひき	匹	suffix:counter
-しんしょうひん	NewItem	proper:future-sub

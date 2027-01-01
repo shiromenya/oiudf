@@ -50,6 +50,8 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 ### Mozc 全品詞の完全対応表（全45種＋Google日本語入力・旧別名拡張）
 
+出典：`google/mozc` `src/protocol/user_dictionary_storage.proto`（`UserDictionary::PosType`）および `src/dictionary/user_dictionary_util.cc` の品詞定義。
+
 | Mozc / Google日本語入力 品詞名 | OIUDF `pos` | 追加 `flags` / 備考 | 1対1往復 |
 | :--- | :--- | :--- | :---: |
 | `名詞` | `noun` | | ○ |
@@ -106,9 +108,9 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 ### 書き出し規則（OIUDF → `mozc`）
 
 1. `flags` に `suppress`（`true`）があれば品詞を `抑制単語` とし、なければ `suggest_only`（`true`）があれば `サジェストのみ` とする。
-2. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。近似または `cost`/`lang`/`tag` フラグの破棄が生じる場合は警告を出す。
+2. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。品詞の近似、および Mozc 形式で表現できないすべてのフラグ（`cost`・`lang`・`tag`、使用されなかった `suggest_only`、および復元に使用された `x-mozc-pos` 以外のすべての `x-*` フラグ）の破棄が生じる場合は必ず lossy 警告を出力する（`--on-lossy strict` 時はエラー終了）。
 3. Mozc TSV はフィールド内改行・タブを表現できないため、`reading`, `word`, `comment` に改行やタブが含まれる場合は警告（`strict` ではエラー）を出したうえで半角スペースに置換する。
-4. Mozc の上限（`reading`・`word`・`comment` 各最大 200 文字／UTF-8 500 バイト相当の安全上限：本コンバーターでは Mozc 実装に合わせ各 300 バイト超過で警告スキップ）を検査する。
+4. Mozc 実装（`user_dictionary_util.cc` のフィールド長上限）に合わせ、`reading`, `word`, `comment` のいずれかが UTF-8 で **300 バイト** を超えるエントリは警告を出してスキップする（`strict` ではエラー）。
 
 ---
 
@@ -121,15 +123,18 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 ### MS-IME 全品詞の完全対応表
 
-| MS-IME 品詞名 | OIUDF `pos` | 備考（△は警告＋`x-msime-pos` 退避） | 1対1往復 |
+出典：Microsoft IME 辞書ツール品詞一覧および `google/mozc` `src/data/user_pos/third_party_pos_map.def` の MS-IME 品詞定義。
+
+| MS-IME 品詞名 | OIUDF `pos` | 追加 `flags` / 備考（△は警告＋`x-msime-pos` 退避） | 1対1往復 |
 | :--- | :--- | :--- | :---: |
 | `名詞` | `noun` | | ○ |
 | `名詞非接尾` | `noun` | 接尾語非接続属性なし（△） | △ |
-| `さ変名詞` / `サ変名詞` | `noun:sahen` | | ○ |
+| `さ変名詞` / `サ変名詞` | `noun:sahen` | `サ変名詞` は△ | ○/△ |
 | `さ変名詞非接尾` | `noun:sahen` | 接尾語非接続属性なし（△） | △ |
-| `ざ変名詞` | `noun:sahen` | サ変へ近似（△） | △ |
-| `形動名詞` / `形容動詞` | `noun:adjectival` | | ○ |
+| `ざ変名詞` / `ざ変名詞非接尾` | `noun:sahen` | サ変へ近似（△） | △ |
+| `形動名詞` / `形容動詞` | `noun:adjectival` | `形容動詞` は△ | ○/△ |
 | `形動名詞非接尾` | `noun:adjectival` | 接尾語非接続属性なし（△） | △ |
+| `さ変形動名詞` | `noun:sahen` | サ変・形動複合品詞を近似（△） | △ |
 | `副詞的名詞` | `noun:adverbial` | | ○ |
 | `代名詞` | `pronoun` | | ○ |
 | `数詞` | `noun:number` | | ○ |
@@ -141,8 +146,8 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `名` | `proper:person:given` | | ○ |
 | `地名` | `proper:place` | | ○ |
 | `地名その他` | `proper:place` | `地名` へ統合（△） | △ |
-| `組織` / `会社・団体` | `proper:org` | | ○ |
-| `あわ行五段` / `ワ行五段` | `verb:godan:wa` | ※MS-IMEが語幹登録の場合は終止形語尾 `う` 補完（下記参照） | ○ |
+| `組織` / `会社・団体` | `proper:org` | `会社・団体` は△ | ○/△ |
+| `あわ行五段` / `ワ行五段` | `verb:godan:wa` | ※語幹登録時の補完は下記参照 | ○ |
 | `か行五段` / `カ行五段` | `verb:godan:ka` | 語尾 `く` | ○ |
 | `が行五段` / `ガ行五段` | `verb:godan:ga` | 語尾 `ぐ` | ○ |
 | `さ行五段` / `サ行五段` | `verb:godan:sa` | 語尾 `す` | ○ |
@@ -152,9 +157,9 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `ま行五段` / `マ行五段` | `verb:godan:ma` | 語尾 `む` | ○ |
 | `ら行五段` / `ラ行五段` | `verb:godan:ra` | 語尾 `る` | ○ |
 | `一段動詞` | `verb:ichidan` | 語尾 `る` | ○ |
-| `カ変動詞` | `verb:kahen` | | ○ |
-| `サ変動詞` | `verb:sahen` | | ○ |
-| `ザ変動詞` | `verb:zuru` | | ○ |
+| `カ変動詞` / `か変動詞` | `verb:kahen` | | ○ |
+| `サ変動詞` / `さ変動詞` | `verb:sahen` | | ○ |
+| `ザ変動詞` / `ざ変動詞` | `verb:zuru` | | ○ |
 | `五段動詞` | `verb` | 活用行未特定（△） | △ |
 | `形容詞` | `adjective` | 語尾 `い` | ○ |
 | `形容詞ガル` | `adjective` | ガル接続属性なし（△） | △ |
@@ -163,6 +168,9 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `連体詞` | `prenominal` | | ○ |
 | `接続詞` | `conjunction` | | ○ |
 | `感動詞` | `interjection` | | ○ |
+| `独立語` | `interjection` | `感動詞` と統合（△） | △ |
+| `その他自立語` | `noun` | `名詞` へ近似（△） | △ |
+| `終助詞` | `particle:sentence-ending` | | ○ |
 | `接頭語` | `prefix` | | ○ |
 | `姓名接頭語` | `prefix:person` | | ○ |
 | `地名接頭語` | `prefix:place` | | ○ |
@@ -174,14 +182,16 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `顔文字` | `symbol:kaomoji` | | ○ |
 | `短縮よみ` | `snippet` | | ○ |
 | `慣用句` | `snippet` | `短縮よみ` と統合（△） | △ |
+| `抑制単語` | `noun` | `suppress` フラグを付与 | ○ |
 
-※MS-IME テキスト辞書では五段・一段・形容詞が「終止形」で出力されるバージョンと「語幹」で書かれるケースがあるため、`reading` と `word` の双方が該当活用の終止形語尾で終わっていない場合は終止形語尾（`ラ行五段` なら `る`、`形容詞` なら `い`）を補完し警告を出力する。
+※**語幹登録の補完と再エクスポート時の注意**：古い MS-IME 辞書等で五段・一段動詞が終止形ではなく語幹のみで記述されていた場合（`reading` と `word` の双方が終止形語尾で終わっていない場合）、コンバーターは終止形語尾（例：`ら行五段` なら `る`）を補完して警告を出力し、`--on-lossy preserve` 時は元の値を `x-msime-orig-reading` および `x-msime-orig-word` に記録する。なお、`export --to msime` による再エクスポート時は現代の MS-IME に合わせて終止形のまま出力され、元の語幹表記へは自動復元しない。
 
 ### 書き出し規則（OIUDF → `msime`）
 
 * 文字コードは既定で **UTF-16LE（BOM付）＋ CRLF**（オプションで UTF-8 出力も可）、先頭に `!Microsoft IME Dictionary Tool` ヘッダを出力する。
-* MS-IME は `suppress`（抑制単語）および `suggest_only` を持たないため、`suppress=true` の行は警告を出して出力から除外（`strict` ではエラー）し、`suggest_only=true` は `短縮よみ` へ近似して警告を出す。
-* MS-IME の文字数上限（読み最大 32 文字、語最大 60 文字）を超えるエントリは警告スキップする。
+* `suppress=true` の行は品詞を `抑制単語` として出力する。`suggest_only=true` は MS-IME に直接の品詞がないため `短縮よみ` へ近似して lossy 警告を出す。
+* MS-IME 形式で表現できないすべてのフラグ（`cost`・`lang`・`tag`、復元に使用された `x-msime-pos` 以外のすべての `x-*` フラグ）の破棄、およびフィールド内改行・タブのスペース置換が生じた場合は必ず lossy 警告を出す（`strict` ではエラー）。
+* MS-IME の文字数上限（読み最大 32 文字、語最大 60 文字）を超えるエントリは警告スキップする（`strict` ではエラー）。
 
 ---
 
@@ -189,10 +199,11 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 ### 読み込み規則（`gboard` → OIUDF）
 
-* **文字コード**：UTF-8（先頭BOMがあれば除去）。`#` で始まる行（`# Gboard Dictionary version:1` / `version:2`）をコメントとして扱う。
-* **列解釈**：
-  * 3列（v1）：`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`、`pos = noun`。
-  * 4列（v2）：`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`, `col4 = gboard_pos`。
+* **文字コード**：UTF-8（先頭BOMがあれば除去）。`#` で始まる行をコメントとして扱う。
+* **ヘッダーバージョン検査**：最初の `# Gboard Dictionary version:<N>` 行を検査して列構成を決定する。
+  * `version:1`：3列構成（`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`、`pos = noun`）。4列目が存在する場合は警告を出して無視する。
+  * `version:2`：4列構成（`col1 = reading (shortcut)`, `col2 = word`, `col3 = lang`, `col4 = gboard_pos`）。
+  * ヘッダーが存在しない場合、または未知のバージョン番号（例：`version:3`）の場合は警告を出力し（`strict` ではエラー）、`version:2` 相当として読み込む。
 * **空の `shortcut`**：Gboard では `shortcut`（1列目）を空にして単語のみ登録できるが、OIUDF は `reading` 必須のため、`col1` が空の行は警告を出してスキップする。
 * **言語タグ（`col3`）**：非空かつ妥当な BCP 47 タグ（例：`ja-JP`, `en-US`）であれば、すべての行が同一言語の場合は `#@lang` に集約し、混在する場合は各行の `lang=<tag>` フラグに設定する（空文字列＝全言語対象の場合は `lang` を付与しない）。
 
@@ -223,4 +234,4 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 ### 書き出し規則（OIUDF → `gboard`）
 
 * 先頭に `# Gboard Dictionary version:2` を出力し、UTF-8（BOMなし）・LF で `reading \t word \t lang \t gboard_pos` の4列を出力する。
-* `suppress=true` の行は Gboard に抑制機能がないため警告を出して除外する。`comment`、`cost`、`suggest_only` が存在する場合は情報欠落の警告を出す。
+* `suppress=true` の行は Gboard に抑制機能がないため lossy 警告を出して除外する（`strict` ではエラー）。`comment` の破棄、Gboard で表現できないすべてのフラグ（`cost`・`suggest_only`・`tag`、および復元に使用された `x-gboard-pos` 以外のすべての `x-*` フラグ）の破棄、ならびにフィールド内改行・タブのスペース置換が生じた場合も必ず lossy 警告を出す（`strict` ではエラー）。

@@ -26,16 +26,17 @@ from oiudf import (
     serialize_oiudf,
 )
 
+GBOARD_HEADER_RE = re.compile(r"^#\s*Gboard Dictionary version:(\d+)\s*$")
+
 
 class ConversionAbortedError(ValueError):
     """Raised in --on-lossy strict mode when conversion loses information."""
 
 
 # ---------------------------------------------------------------------------
-# Mozc / Google Japanese Input tables (complete 46+ POS set)
+# Mozc / Google Japanese Input tables (src/protocol/user_dictionary_storage.proto)
 # ---------------------------------------------------------------------------
 MOZC_TO_OIUDF: dict[str, tuple[str, dict[str, Any], bool]] = {
-    # mozc_pos -> (oiudf_pos, extra_flags, is_exact_1to1)
     "名詞": ("noun", {}, True),
     "短縮よみ": ("snippet", {}, True),
     "サジェストのみ": ("noun", {"suggest_only": True}, True),
@@ -134,73 +135,82 @@ OIUDF_TO_MOZC_APPROX: dict[str, str] = {
 }
 
 # ---------------------------------------------------------------------------
-# Microsoft IME tables
+# Microsoft IME tables (MS-IME Dictionary Tool + Mozc third_party_pos_map.def)
 # ---------------------------------------------------------------------------
-MSIME_TO_OIUDF: dict[str, tuple[str, bool]] = {
-    "名詞": ("noun", True),
-    "名詞非接尾": ("noun", False),
-    "さ変名詞": ("noun:sahen", True),
-    "サ変名詞": ("noun:sahen", False),
-    "さ変名詞非接尾": ("noun:sahen", False),
-    "ざ変名詞": ("noun:sahen", False),
-    "形動名詞": ("noun:adjectival", True),
-    "形容動詞": ("noun:adjectival", False),
-    "形動名詞非接尾": ("noun:adjectival", False),
-    "副詞的名詞": ("noun:adverbial", True),
-    "代名詞": ("pronoun", True),
-    "数詞": ("noun:number", True),
-    "冠数詞": ("prefix:number", True),
-    "単漢字": ("noun:single-kanji", True),
-    "固有名詞": ("proper", True),
-    "その他固有名詞": ("proper", False),
-    "人名": ("proper:person", True),
-    "姓": ("proper:person:surname", True),
-    "名": ("proper:person:given", True),
-    "地名": ("proper:place", True),
-    "地名その他": ("proper:place", False),
-    "組織": ("proper:org", True),
-    "会社・団体": ("proper:org", False),
-    "あわ行五段": ("verb:godan:wa", True),
-    "ワ行五段": ("verb:godan:wa", False),
-    "か行五段": ("verb:godan:ka", True),
-    "カ行五段": ("verb:godan:ka", False),
-    "が行五段": ("verb:godan:ga", True),
-    "ガ行五段": ("verb:godan:ga", False),
-    "さ行五段": ("verb:godan:sa", True),
-    "サ行五段": ("verb:godan:sa", False),
-    "た行五段": ("verb:godan:ta", True),
-    "タ行五段": ("verb:godan:ta", False),
-    "な行五段": ("verb:godan:na", True),
-    "ナ行五段": ("verb:godan:na", False),
-    "ば行五段": ("verb:godan:ba", True),
-    "バ行五段": ("verb:godan:ba", False),
-    "ま行五段": ("verb:godan:ma", True),
-    "マ行五段": ("verb:godan:ma", False),
-    "ら行五段": ("verb:godan:ra", True),
-    "ラ行五段": ("verb:godan:ra", False),
-    "一段動詞": ("verb:ichidan", True),
-    "カ変動詞": ("verb:kahen", True),
-    "サ変動詞": ("verb:sahen", True),
-    "ザ変動詞": ("verb:zuru", True),
-    "五段動詞": ("verb", False),
-    "形容詞": ("adjective", True),
-    "形容詞ガル": ("adjective", False),
-    "形容動詞タル": ("noun:adjectival", False),
-    "副詞": ("adverb", True),
-    "連体詞": ("prenominal", True),
-    "接続詞": ("conjunction", True),
-    "感動詞": ("interjection", True),
-    "接頭語": ("prefix", True),
-    "姓名接頭語": ("prefix:person", True),
-    "地名接頭語": ("prefix:place", True),
-    "接尾語": ("suffix:general", True),
-    "姓名接尾語": ("suffix:person", True),
-    "地名接尾語": ("suffix:place", True),
-    "助数詞": ("suffix:counter", True),
-    "記号": ("symbol", True),
-    "顔文字": ("symbol:kaomoji", True),
-    "短縮よみ": ("snippet", True),
-    "慣用句": ("snippet", False),
+MSIME_TO_OIUDF: dict[str, tuple[str, dict[str, Any], bool]] = {
+    "名詞": ("noun", {}, True),
+    "名詞非接尾": ("noun", {}, False),
+    "さ変名詞": ("noun:sahen", {}, True),
+    "サ変名詞": ("noun:sahen", {}, False),
+    "さ変名詞非接尾": ("noun:sahen", {}, False),
+    "ざ変名詞": ("noun:sahen", {}, False),
+    "ざ変名詞非接尾": ("noun:sahen", {}, False),
+    "形動名詞": ("noun:adjectival", {}, True),
+    "形容動詞": ("noun:adjectival", {}, False),
+    "形動名詞非接尾": ("noun:adjectival", {}, False),
+    "さ変形動名詞": ("noun:sahen", {}, False),
+    "副詞的名詞": ("noun:adverbial", {}, True),
+    "代名詞": ("pronoun", {}, True),
+    "数詞": ("noun:number", {}, True),
+    "冠数詞": ("prefix:number", {}, True),
+    "単漢字": ("noun:single-kanji", {}, True),
+    "固有名詞": ("proper", {}, True),
+    "その他固有名詞": ("proper", {}, False),
+    "人名": ("proper:person", {}, True),
+    "姓": ("proper:person:surname", {}, True),
+    "名": ("proper:person:given", {}, True),
+    "地名": ("proper:place", {}, True),
+    "地名その他": ("proper:place", {}, False),
+    "組織": ("proper:org", {}, True),
+    "会社・団体": ("proper:org", {}, False),
+    "あわ行五段": ("verb:godan:wa", {}, True),
+    "ワ行五段": ("verb:godan:wa", {}, False),
+    "か行五段": ("verb:godan:ka", {}, True),
+    "カ行五段": ("verb:godan:ka", {}, False),
+    "が行五段": ("verb:godan:ga", {}, True),
+    "ガ行五段": ("verb:godan:ga", {}, False),
+    "さ行五段": ("verb:godan:sa", {}, True),
+    "サ行五段": ("verb:godan:sa", {}, False),
+    "た行五段": ("verb:godan:ta", {}, True),
+    "タ行五段": ("verb:godan:ta", {}, False),
+    "な行五段": ("verb:godan:na", {}, True),
+    "ナ行五段": ("verb:godan:na", {}, False),
+    "ば行五段": ("verb:godan:ba", {}, True),
+    "バ行五段": ("verb:godan:ba", {}, False),
+    "ま行五段": ("verb:godan:ma", {}, True),
+    "マ行五段": ("verb:godan:ma", {}, False),
+    "ら行五段": ("verb:godan:ra", {}, True),
+    "ラ行五段": ("verb:godan:ra", {}, False),
+    "一段動詞": ("verb:ichidan", {}, True),
+    "カ変動詞": ("verb:kahen", {}, True),
+    "か変動詞": ("verb:kahen", {}, False),
+    "サ変動詞": ("verb:sahen", {}, True),
+    "さ変動詞": ("verb:sahen", {}, False),
+    "ザ変動詞": ("verb:zuru", {}, True),
+    "ざ変動詞": ("verb:zuru", {}, False),
+    "五段動詞": ("verb", {}, False),
+    "形容詞": ("adjective", {}, True),
+    "形容詞ガル": ("adjective", {}, False),
+    "形容動詞タル": ("noun:adjectival", {}, False),
+    "副詞": ("adverb", {}, True),
+    "連体詞": ("prenominal", {}, True),
+    "接続詞": ("conjunction", {}, True),
+    "感動詞": ("interjection", {}, True),
+    "独立語": ("interjection", {}, False),
+    "その他自立語": ("noun", {}, False),
+    "終助詞": ("particle:sentence-ending", {}, True),
+    "接頭語": ("prefix", {}, True),
+    "姓名接頭語": ("prefix:person", {}, True),
+    "地名接頭語": ("prefix:place", {}, True),
+    "接尾語": ("suffix:general", {}, True),
+    "姓名接尾語": ("suffix:person", {}, True),
+    "地名接尾語": ("suffix:place", {}, True),
+    "助数詞": ("suffix:counter", {}, True),
+    "記号": ("symbol", {}, True),
+    "顔文字": ("symbol:kaomoji", {}, True),
+    "短縮よみ": ("snippet", {}, True),
+    "慣用句": ("snippet", {}, False),
+    "抑制単語": ("noun", {"suppress": True}, True),
 }
 
 OIUDF_TO_MSIME: dict[str, str] = {
@@ -235,6 +245,7 @@ OIUDF_TO_MSIME: dict[str, str] = {
     "prenominal": "連体詞",
     "conjunction": "接続詞",
     "interjection": "感動詞",
+    "particle:sentence-ending": "終助詞",
     "prefix": "接頭語",
     "prefix:person": "姓名接頭語",
     "prefix:place": "地名接頭語",
@@ -426,24 +437,22 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
     out_lines: list[str] = []
 
     for idx, entry in enumerate(doc.entries, start=1):
-        dropped_flags = [
-            k for k in entry.flags if k in {"cost", "lang", "tag"}
-        ]
-        if dropped_flags:
-            _record_lossy(
-                warnings,
-                idx,
-                f"Mozc出力で表現できないフラグ {dropped_flags} が破棄されます",
-                on_lossy,
-            )
+        consumed_flags: set[str] = set()
 
         if entry.flags.get("suppress") is True:
             mozc_pos = "抑制単語"
+            consumed_flags.add("suppress")
         elif entry.flags.get("suggest_only") is True:
+            consumed_flags.add("suggest_only")
             saved = entry.flags.get("x-mozc-pos")
-            mozc_pos = saved if saved in ("サジェストのみ", "候補のみ") else "サジェストのみ"
+            if saved in ("サジェストのみ", "候補のみ"):
+                mozc_pos = saved
+                consumed_flags.add("x-mozc-pos")
+            else:
+                mozc_pos = "サジェストのみ"
         elif isinstance(entry.flags.get("x-mozc-pos"), str) and entry.flags["x-mozc-pos"] in MOZC_TO_OIUDF:
             mozc_pos = entry.flags["x-mozc-pos"]
+            consumed_flags.add("x-mozc-pos")
         elif entry.pos in OIUDF_TO_MOZC_APPROX:
             mozc_pos = OIUDF_TO_MOZC_APPROX[entry.pos]
             _record_lossy(
@@ -461,6 +470,15 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
                     f"OIUDF品詞 '{entry.pos}' を Mozc '{mozc_pos}' へフォールバック出力しました",
                     on_lossy,
                 )
+
+        dropped_flags = sorted(k for k in entry.flags if k not in consumed_flags)
+        if dropped_flags:
+            _record_lossy(
+                warnings,
+                idx,
+                f"Mozc出力で表現できないフラグ {dropped_flags} が破棄されます",
+                on_lossy,
+            )
 
         fields = [entry.reading, entry.word, entry.comment]
         if any("\n" in f or "\r" in f or "\t" in f for f in fields):
@@ -513,7 +531,8 @@ def import_msime(
 
         flags: dict[str, Any] = {}
         if ms_pos in MSIME_TO_OIUDF:
-            pos, is_exact = MSIME_TO_OIUDF[ms_pos]
+            pos, extra_flags, is_exact = MSIME_TO_OIUDF[ms_pos]
+            flags.update(extra_flags)
             if not is_exact:
                 _record_lossy(
                     doc.warnings,
@@ -537,6 +556,7 @@ def import_msime(
         if pos in JA_VERB_ENDINGS:
             hira_end, kata_end = JA_VERB_ENDINGS[pos]
             if reading[-1] not in (hira_end, kata_end) and word[-1] not in (hira_end, kata_end):
+                orig_r, orig_w = reading, word
                 reading = reading + hira_end
                 word = word + hira_end
                 _record_lossy(
@@ -545,6 +565,9 @@ def import_msime(
                     f"MS-IME語幹登録を検出し終止形語尾 '{hira_end}' を補完しました",
                     on_lossy,
                 )
+                if on_lossy == "preserve":
+                    flags["x-msime-orig-reading"] = orig_r
+                    flags["x-msime-orig-word"] = orig_w
             elif reading[-1] not in (hira_end, kata_end):
                 _record_lossy(
                     doc.warnings,
@@ -571,15 +594,18 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
     out_lines = ["!Microsoft IME Dictionary Tool", ""]
 
     for idx, entry in enumerate(doc.entries, start=1):
-        if entry.flags.get("suppress") is True:
-            _record_lossy(warnings, idx, "MS-IMEは抑制単語に非対応のため出力をスキップしました", on_lossy)
-            continue
+        consumed_flags: set[str] = set()
 
-        if entry.flags.get("suggest_only") is True:
+        if entry.flags.get("suppress") is True:
+            ms_pos = "抑制単語"
+            consumed_flags.add("suppress")
+        elif entry.flags.get("suggest_only") is True:
             ms_pos = "短縮よみ"
+            consumed_flags.add("suggest_only")
             _record_lossy(warnings, idx, "suggest_only を MS-IME '短縮よみ' へ近似しました", on_lossy)
         elif isinstance(entry.flags.get("x-msime-pos"), str) and entry.flags["x-msime-pos"] in MSIME_TO_OIUDF:
             ms_pos = entry.flags["x-msime-pos"]
+            consumed_flags.add("x-msime-pos")
         elif entry.pos in OIUDF_TO_MSIME_APPROX:
             ms_pos = OIUDF_TO_MSIME_APPROX[entry.pos]
             _record_lossy(warnings, idx, f"OIUDF '{entry.pos}' を MS-IME '{ms_pos}' へ近似しました", on_lossy)
@@ -593,6 +619,23 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
                     on_lossy,
                 )
 
+        dropped_flags = sorted(k for k in entry.flags if k not in consumed_flags)
+        if dropped_flags:
+            _record_lossy(
+                warnings,
+                idx,
+                f"MS-IME出力で表現できないフラグ {dropped_flags} が破棄されます",
+                on_lossy,
+            )
+
+        fields = [entry.reading, entry.word, entry.comment]
+        if any("\n" in f or "\r" in f or "\t" in f for f in fields):
+            _record_lossy(
+                warnings,
+                idx,
+                "MS-IME形式では改行・タブを含められないため半角スペースへ置換しました",
+                on_lossy,
+            )
         r = entry.reading.replace("\r", "").replace("\n", " ").replace("\t", " ")
         w = entry.word.replace("\r", "").replace("\n", " ").replace("\t", " ")
         c = entry.comment.replace("\r", "").replace("\n", " ").replace("\t", " ")
@@ -614,10 +657,36 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
 
     doc = Document(directives={"oiudf": "0.2"})
     parsed_rows: list[tuple[int, str, str, str, str, dict[str, Any]]] = []
+    gboard_version: int | None = None
+    seen_data = False
 
     for line_no, raw_line in enumerate(lines, start=1):
-        if not raw_line or all(c in (" ", "\u3000") for c in raw_line) or raw_line.startswith("#"):
+        if not raw_line or all(c in (" ", "\u3000") for c in raw_line):
             continue
+        if raw_line.startswith("#"):
+            if gboard_version is None and not seen_data:
+                m = GBOARD_HEADER_RE.match(raw_line)
+                if m:
+                    gboard_version = int(m.group(1))
+                    if gboard_version not in (1, 2):
+                        _record_lossy(
+                            doc.warnings,
+                            line_no,
+                            f"未知のGboardヘッダーバージョン version:{gboard_version} を version:2 相当として読み込みます",
+                            on_lossy,
+                        )
+            continue
+
+        if not seen_data:
+            seen_data = True
+            if gboard_version is None:
+                _record_lossy(
+                    doc.warnings,
+                    line_no,
+                    "Gboardヘッダーが見つからないため version:2 相当として読み込みます",
+                    on_lossy,
+                )
+
         cols = raw_line.split("\t")
         if len(cols) < 2:
             _record_lossy(doc.warnings, line_no, "タブを含まない不正行をスキップしました", on_lossy)
@@ -626,7 +695,17 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
         shortcut = normalize_nfc(cols[0])
         word = normalize_nfc(cols[1])
         lang = normalize_nfc(cols[2]) if len(cols) > 2 else ""
-        gb_pos = normalize_nfc(cols[3]) if len(cols) > 3 else ""
+        if gboard_version == 1:
+            if len(cols) > 3 and cols[3]:
+                _record_lossy(
+                    doc.warnings,
+                    line_no,
+                    "Gboard version:1 ファイルの4列目以降を無視しました",
+                    on_lossy,
+                )
+            gb_pos = ""
+        else:
+            gb_pos = normalize_nfc(cols[3]) if len(cols) > 3 else ""
 
         if not shortcut:
             _record_lossy(
@@ -691,24 +770,43 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
             _record_lossy(warnings, idx, "Gboardは抑制単語に非対応のため出力をスキップしました", on_lossy)
             continue
 
-        if entry.comment or "cost" in entry.flags or entry.flags.get("suggest_only") is True:
+        consumed_flags: set[str] = set()
+        if "lang" in entry.flags:
+            consumed_flags.add("lang")
+
+        if isinstance(entry.flags.get("x-gboard-pos"), str) and entry.flags["x-gboard-pos"] in GBOARD_TO_OIUDF:
+            gb_pos = entry.flags["x-gboard-pos"]
+            consumed_flags.add("x-gboard-pos")
+        else:
+            gb_pos, is_exact = resolve_pos_with_fallback(entry.pos, OIUDF_TO_GBOARD, "名詞")
+            if not is_exact:
+                _record_lossy(
+                    warnings,
+                    idx,
+                    f"OIUDF品詞 '{entry.pos}' を Gboard '{gb_pos}' へフォールバックしました",
+                    on_lossy,
+                )
+
+        if entry.comment:
+            _record_lossy(warnings, idx, "Gboard出力では comment が破棄されます", on_lossy)
+
+        dropped_flags = sorted(k for k in entry.flags if k not in consumed_flags)
+        if dropped_flags:
             _record_lossy(
                 warnings,
                 idx,
-                "Gboard出力では comment / cost / suggest_only が破棄されます",
+                f"Gboard出力で表現できないフラグ {dropped_flags} が破棄されます",
                 on_lossy,
             )
 
+        if any("\n" in f or "\r" in f or "\t" in f for f in (entry.reading, entry.word)):
+            _record_lossy(
+                warnings,
+                idx,
+                "Gboard形式では改行・タブを含められないため半角スペースへ置換しました",
+                on_lossy,
+            )
         lang = str(entry.flags.get("lang", default_lang))
-        gb_pos, is_exact = resolve_pos_with_fallback(entry.pos, OIUDF_TO_GBOARD, "名詞")
-        if not is_exact:
-            _record_lossy(
-                warnings,
-                idx,
-                f"OIUDF品詞 '{entry.pos}' を Gboard '{gb_pos}' へフォールバックしました",
-                on_lossy,
-            )
-
         r = entry.reading.replace("\r", "").replace("\n", " ").replace("\t", " ")
         w = entry.word.replace("\r", "").replace("\n", " ").replace("\t", " ")
         out_lines.append(f"{r}\t{w}\t{lang}\t{gb_pos}")

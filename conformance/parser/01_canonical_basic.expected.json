@@ -1,6 +1,6 @@
 {
   "directives": {
-    "oiudf": "0.2-draft",
+    "oiudf": "0.2",
     "id": "com.example.basic-test",
     "name": "基本テスト辞書",
     "version": "1.0.0",
@@ -53,14 +53,7 @@
       "pos": "suffix:counter",
       "comment": "",
       "flags": {}
-    },
-    {
-      "reading": "しんしょうひん",
-      "word": "NewItem",
-      "pos": "proper:future-sub",
-      "comment": "",
-      "flags": {}
     }
   ],
-  "warning_count": 2
+  "warning_count": 0
 }

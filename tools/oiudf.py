@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Strict canonical parser, validator, and formatter for OIUDF v0.2-draft.
 
-Reads and writes ONLY canonical OIUDF files (requires #@oiudf 0.2).
+Reads and writes ONLY canonical OIUDF files (requires #@oiudf).
+Supports #@oiudf-requires and #@oiudf-recommends version negotiation.
 For legacy IME dictionary formats (Mozc, MS-IME, Gboard), use convert.py.
 Standard library only (Python 3.10+). Licensed under CC0 1.0 Universal.
 """
@@ -19,9 +20,12 @@ from typing import Any
 
 SUPPORTED_MAJOR = 0
 SUPPORTED_MINOR = 2
+PARSER_VERSION = (SUPPORTED_MAJOR, SUPPORTED_MINOR)
 
 CANONICAL_DIRECTIVE_ORDER = (
     "oiudf",
+    "oiudf-requires",
+    "oiudf-recommends",
     "id",
     "name",
     "version",
@@ -33,6 +37,7 @@ CANONICAL_DIRECTIVE_ORDER = (
     "updated",
 )
 STANDARD_DIRECTIVES = set(CANONICAL_DIRECTIVE_ORDER)
+VERSION_DIRECTIVES = {"oiudf", "oiudf-requires", "oiudf-recommends"}
 
 DIRECTIVE_KEY_RE = re.compile(r"^[a-z0-9_-]+$")
 VENDOR_KEY_RE = re.compile(r"^x-[a-z0-9]+-[a-z0-9_-]+$")
@@ -311,36 +316,112 @@ def _is_blank_line(line: str) -> bool:
     return line == "" or all(ch in (" ", "\u3000") for ch in line)
 
 
-def _validate_oiudf_version(raw_value: str, line_no: int, warnings: list[WarningMessage]) -> str:
+def _parse_version_tuple(raw_value: str, key: str, line_no: int) -> tuple[int, int]:
     core = raw_value.split("-", 1)[0]
     m = VERSION_RE.match(core)
     if not m:
-        raise OiudfFormatError(f"Invalid #@oiudf version syntax at line {line_no}: '{raw_value}'")
-    major = int(m.group(1))
-    minor = int(m.group(2))
-    if major == 0:
-        if SUPPORTED_MAJOR != 0 or minor != SUPPORTED_MINOR:
-            raise OiudfFormatError(
-                f"Unsupported OIUDF draft version '{raw_value}' at line {line_no} "
-                f"(expected {SUPPORTED_MAJOR}.{SUPPORTED_MINOR})"
-            )
-    else:
-        if major != SUPPORTED_MAJOR:
-            raise OiudfFormatError(
-                f"Unsupported OIUDF major version '{raw_value}' at line {line_no} "
-                f"(supported major: {SUPPORTED_MAJOR})"
-            )
-        if minor > SUPPORTED_MINOR:
-            warnings.append(
-                WarningMessage(
-                    line_no,
-                    f"上位マイナーバージョン '{raw_value}' を後方互換モードで読み込みます",
+        raise OiudfFormatError(f"Invalid #@{key} version syntax at line {line_no}: '{raw_value}'")
+    return int(m.group(1)), int(m.group(2))
+
+
+def _finalize_header(
+    raw_directives: list[tuple[int, str, str]],
+    doc: Document,
+) -> bool:
+    """Validate header directives and return True if forward-compat mode is active.
+
+    Forward-compat mode is active when requires <= PARSER_VERSION < recommends.
+    """
+    ver_tuples: dict[str, tuple[int, int]] = {}
+    for line_no, key, value in raw_directives:
+        if key in VERSION_DIRECTIVES:
+            vt = _parse_version_tuple(value, key, line_no)
+            if key in ver_tuples:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
                 )
-            )
-    return normalize_nfc(raw_value)
+            ver_tuples[key] = vt
+            doc.directives[key] = f"{vt[0]}.{vt[1]}"
+
+    if "oiudf" not in ver_tuples:
+        raise OiudfFormatError("Missing required #@oiudf header directive")
+
+    oiudf_ver = ver_tuples["oiudf"]
+    req_ver = ver_tuples.get(
+        "oiudf-requires",
+        oiudf_ver if oiudf_ver[0] == 0 else (oiudf_ver[0], 0),
+    )
+    rec_ver = ver_tuples.get("oiudf-recommends", oiudf_ver)
+
+    if req_ver[0] != oiudf_ver[0] or rec_ver[0] != oiudf_ver[0]:
+        raise OiudfFormatError(
+            f"Major version mismatch among #@oiudf ({oiudf_ver}), "
+            f"#@oiudf-requires ({req_ver}), #@oiudf-recommends ({rec_ver})"
+        )
+    if not (req_ver <= rec_ver <= oiudf_ver):
+        raise OiudfFormatError(
+            f"Invalid version ordering: requires {req_ver} <= recommends {rec_ver} <= oiudf {oiudf_ver} must hold"
+        )
+    if PARSER_VERSION[0] != req_ver[0] or PARSER_VERSION < req_ver:
+        raise OiudfFormatError(
+            f"Unsupported OIUDF version: file requires {req_ver[0]}.{req_ver[1]}, "
+            f"parser supports {SUPPORTED_MAJOR}.{SUPPORTED_MINOR}"
+        )
+
+    forward_compat = PARSER_VERSION < rec_ver
+
+    for line_no, key, value in raw_directives:
+        if key in VERSION_DIRECTIVES:
+            continue
+        if not DIRECTIVE_KEY_RE.match(key):
+            raise OiudfFormatError(f"Invalid directive key syntax at line {line_no}: '#@{key}'")
+
+        if key in STANDARD_DIRECTIVES:
+            norm_val = normalize_nfc(value)
+            if key == "lang" and (not norm_val or not BCP47_RE.match(norm_val)):
+                doc.warnings.append(
+                    WarningMessage(line_no, f"不正な #@lang 値 '{norm_val}' を無視しました")
+                )
+                continue
+            if key in doc.directives:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
+                )
+            doc.directives[key] = norm_val
+        elif key.startswith("x-"):
+            if not VENDOR_KEY_RE.match(key):
+                raise OiudfFormatError(
+                    f"Invalid vendor directive key at line {line_no}: '#@{key}'"
+                )
+            if key in doc.directives:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
+                )
+            doc.directives[key] = normalize_nfc(value)
+        else:
+            if forward_compat:
+                doc.warnings.append(
+                    WarningMessage(
+                        line_no, f"未知のディレクティブ '#@{key}' を互換モードで無視しました"
+                    )
+                )
+            else:
+                raise OiudfFormatError(
+                    f"Unknown standard directive '#@{key}' at line {line_no} "
+                    f"(parser {SUPPORTED_MAJOR}.{SUPPORTED_MINOR} >= recommends {rec_ver[0]}.{rec_ver[1]})"
+                )
+
+    return forward_compat
 
 
-def _validate_pos(pos: str, reading: str, line_no: int, warnings: list[WarningMessage]) -> str:
+def _validate_pos(
+    pos: str,
+    reading: str,
+    line_no: int,
+    warnings: list[WarningMessage],
+    *,
+    forward_compat: bool,
+) -> str:
     if not POS_SYNTAX_RE.match(pos):
         raise FieldSyntaxError(f"不正な品詞識別子構文です: '{pos}'")
     root = pos.split(":", 1)[0]
@@ -349,9 +430,12 @@ def _validate_pos(pos: str, reading: str, line_no: int, warnings: list[WarningMe
     if pos == "verb:godan":
         raise FieldSyntaxError("'verb:godan' には第3階層の活用行（例: verb:godan:ra）が必須です")
     if pos not in STANDARD_POS_SET:
-        warnings.append(
-            WarningMessage(line_no, f"標準一覧にない細分類品詞 '{pos}' をそのまま保持します")
-        )
+        if forward_compat:
+            warnings.append(
+                WarningMessage(line_no, f"未知の細分類品詞 '{pos}' を互換モードで保持します")
+            )
+        else:
+            raise FieldSyntaxError(f"標準一覧にない細分類品詞です: '{pos}'")
     if pos in JA_VERB_ENDINGS:
         expected_endings = JA_VERB_ENDINGS[pos]
         if not reading or reading[-1] not in expected_endings:
@@ -365,6 +449,8 @@ def _parse_flags(
     raw_flags: str,
     line_no: int,
     warnings: list[WarningMessage],
+    *,
+    forward_compat: bool,
 ) -> dict[str, Any]:
     if raw_flags == "":
         return {}
@@ -390,6 +476,11 @@ def _parse_flags(
         is_standard = key in {"suppress", "suggest_only", "cost", "lang", "tag"}
         is_vendor = bool(VENDOR_KEY_RE.match(key))
         if not is_standard and not is_vendor:
+            if not key.startswith("x-") and forward_compat:
+                warnings.append(
+                    WarningMessage(line_no, f"未知のフラグ '{key}' を互換モードで無視しました")
+                )
+                continue
             raise FieldSyntaxError(f"未知または不正なフラグキーです: '{key}'")
 
         val = normalize_nfc(unescape_flag_value(raw_val)) if has_eq else ""
@@ -423,7 +514,6 @@ def _parse_flags(
                 raise FieldSyntaxError("tag フラグには非空の値が必要です")
             flags["tag"] = val
         else:
-            # Vendor extension flag x-<vendor>-<name>
             flags[key] = val if has_eq else True
 
     return flags
@@ -439,7 +529,9 @@ def parse_oiudf(text: str) -> Document:
         lines.pop()
 
     doc = Document()
-    seen_data_row = False
+    raw_directives: list[tuple[int, str, str]] = []
+    header_finalized = False
+    forward_compat = False
     entry_index: dict[tuple[str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
@@ -453,65 +545,20 @@ def parse_oiudf(text: str) -> Document:
             continue
 
         if raw_line.startswith("#@"):
-            if not seen_data_row:
+            if not header_finalized:
                 body = raw_line[2:]
                 parts = body.split(" ", 1)
                 key = parts[0]
                 value = parts[1].strip(" ") if len(parts) > 1 else ""
-
-                if not DIRECTIVE_KEY_RE.match(key):
-                    doc.warnings.append(
-                        WarningMessage(line_no, f"不正なディレクティブキー '#@{key}' を無視しました")
-                    )
-                    continue
-
-                if key == "oiudf":
-                    ver = _validate_oiudf_version(value, line_no, doc.warnings)
-                    if "oiudf" in doc.directives:
-                        doc.warnings.append(
-                            WarningMessage(line_no, "重複した #@oiudf ディレクティブを上書きしました")
-                        )
-                    doc.directives["oiudf"] = ver
-                elif key in STANDARD_DIRECTIVES:
-                    norm_val = normalize_nfc(value)
-                    if key == "lang" and (not norm_val or not BCP47_RE.match(norm_val)):
-                        doc.warnings.append(
-                            WarningMessage(line_no, f"不正な #@lang 値 '{norm_val}' を無視しました")
-                        )
-                        continue
-                    if key in doc.directives:
-                        doc.warnings.append(
-                            WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
-                        )
-                    doc.directives[key] = norm_val
-                elif key.startswith("x-"):
-                    if not VENDOR_KEY_RE.match(key):
-                        doc.warnings.append(
-                            WarningMessage(
-                                line_no, f"ベンダープレフィックス形式が不正な '#@{key}' を無視しました"
-                            )
-                        )
-                        continue
-                    if key in doc.directives:
-                        doc.warnings.append(
-                            WarningMessage(line_no, f"重複した #@{key} ディレクティブを上書きしました")
-                        )
-                    doc.directives[key] = normalize_nfc(value)
-                else:
-                    doc.warnings.append(
-                        WarningMessage(line_no, f"未知のディレクティブ '#@{key}' を無視しました")
-                    )
+                raw_directives.append((line_no, key, value))
             continue
 
         if raw_line.startswith("#"):
             continue
 
-        if not seen_data_row:
-            seen_data_row = True
-            if "oiudf" not in doc.directives:
-                raise OiudfFormatError(
-                    "Missing required #@oiudf header directive before first data row"
-                )
+        if not header_finalized:
+            header_finalized = True
+            forward_compat = _finalize_header(raw_directives, doc)
 
         if "\x00" in raw_line:
             doc.warnings.append(WarningMessage(line_no, "NUL文字を含むためスキップしました"))
@@ -539,8 +586,12 @@ def parse_oiudf(text: str) -> Document:
             if not reading or not word:
                 raise FieldSyntaxError("reading または word が空文字列です")
 
-            pos = _validate_pos(raw_pos, reading, line_no, doc.warnings)
-            flags = _parse_flags(raw_flags, line_no, doc.warnings)
+            pos = _validate_pos(
+                raw_pos, reading, line_no, doc.warnings, forward_compat=forward_compat
+            )
+            flags = _parse_flags(
+                raw_flags, line_no, doc.warnings, forward_compat=forward_compat
+            )
         except FieldSyntaxError as exc:
             doc.warnings.append(WarningMessage(line_no, str(exc)))
             continue
@@ -559,8 +610,8 @@ def parse_oiudf(text: str) -> Document:
             entry_index[dedup_key] = len(doc.entries)
             doc.entries.append(entry)
 
-    if "oiudf" not in doc.directives:
-        raise OiudfFormatError("Missing required #@oiudf header directive")
+    if not header_finalized:
+        _finalize_header(raw_directives, doc)
 
     return doc
 
@@ -597,6 +648,8 @@ def serialize_oiudf(doc: Document) -> str:
     for key in CANONICAL_DIRECTIVE_ORDER:
         if key in directives:
             val = directives[key]
+            if key in VERSION_DIRECTIVES:
+                val = val.split("-", 1)[0]
             lines.append(f"#@{key} {val}" if val != "" else f"#@{key}")
 
     for key in sorted(k for k in directives if k.startswith("x-")):

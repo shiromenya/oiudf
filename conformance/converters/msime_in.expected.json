@@ -35,7 +35,34 @@
       "flags": {
         "x-msime-pos": "形容詞ガル"
       }
+    },
+    {
+      "reading": "ごへんかん",
+      "word": "誤変換候補",
+      "pos": "noun",
+      "comment": "",
+      "flags": {
+        "suppress": true
+      }
+    },
+    {
+      "reading": "あんしん",
+      "word": "安心",
+      "pos": "noun:sahen",
+      "comment": "",
+      "flags": {
+        "x-msime-pos": "さ変形動名詞"
+      }
+    },
+    {
+      "reading": "はい",
+      "word": "はい",
+      "pos": "interjection",
+      "comment": "",
+      "flags": {
+        "x-msime-pos": "独立語"
+      }
     }
   ],
-  "warning_count": 2
+  "warning_count": 4
 }

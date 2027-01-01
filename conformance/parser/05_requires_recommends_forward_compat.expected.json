@@ -1,0 +1,26 @@
+{
+  "directives": {
+    "oiudf": "0.3",
+    "oiudf-requires": "0.2",
+    "oiudf-recommends": "0.3"
+  },
+  "entries": [
+    {
+      "reading": "しんしょうひん",
+      "word": "NewItem",
+      "pos": "proper:future-sub",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "みらいふらぐ",
+      "word": "未来語",
+      "pos": "noun",
+      "comment": "",
+      "flags": {
+        "cost": 1000
+      }
+    }
+  ],
+  "warning_count": 3
+}
