@@ -1,0 +1,60 @@
+{
+  "directives": {
+    "oiudf": "0.2",
+    "lang": "ja-JP"
+  },
+  "entries": [
+    {
+      "reading": "github",
+      "word": "GitHub",
+      "pos": "proper",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "vscode",
+      "word": "VS Code",
+      "pos": "proper",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "discord",
+      "word": "Discord",
+      "pos": "proper",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "youtube",
+      "word": "YouTube",
+      "pos": "proper",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": ";ty",
+      "word": "ありがとうございます。",
+      "pos": "snippet",
+      "comment": "",
+      "flags": {}
+    },
+    {
+      "reading": "merge",
+      "word": "merge",
+      "pos": "verb",
+      "comment": "",
+      "flags": {
+        "lang": "en-US"
+      }
+    },
+    {
+      "reading": "refactor",
+      "word": "リファクタ",
+      "pos": "noun:sahen",
+      "comment": "",
+      "flags": {}
+    }
+  ],
+  "warning_count": 5
+}
