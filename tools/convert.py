@@ -20,6 +20,7 @@ from oiudf import (
     Entry,
     OiudfFormatError,
     WarningMessage,
+    find_forbidden_char,
     normalize_nfc,
     read_oiudf_file,
     resolve_pos_with_fallback,
@@ -375,6 +376,15 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
     for line_no, raw_line in enumerate(lines, start=1):
         if not raw_line or all(c in (" ", "\u3000") for c in raw_line) or raw_line.startswith("#"):
             continue
+        bad_ch = find_forbidden_char(raw_line)
+        if bad_ch is not None:
+            _record_lossy(
+                doc.warnings,
+                line_no,
+                f"禁止された制御/双方向文字 ({bad_ch}) を含むためスキップしました",
+                on_lossy,
+            )
+            continue
         if "\t" not in raw_line:
             _record_lossy(doc.warnings, line_no, "タブを含まない不正行をスキップしました", on_lossy)
             continue
@@ -528,6 +538,15 @@ def import_msime(
 
     for line_no, raw_line in enumerate(lines, start=1):
         if not raw_line or all(c in (" ", "\u3000") for c in raw_line) or raw_line.startswith("!"):
+            continue
+        bad_ch = find_forbidden_char(raw_line)
+        if bad_ch is not None:
+            _record_lossy(
+                doc.warnings,
+                line_no,
+                f"禁止された制御/双方向文字 ({bad_ch}) を含むためスキップしました",
+                on_lossy,
+            )
             continue
         if "\t" not in raw_line:
             _record_lossy(doc.warnings, line_no, "タブを含まない不正行をスキップしました", on_lossy)
@@ -709,6 +728,16 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
                     "Gboardヘッダーが見つからないため version:2 相当として読み込みます",
                     on_lossy,
                 )
+
+        bad_ch = find_forbidden_char(raw_line)
+        if bad_ch is not None:
+            _record_lossy(
+                doc.warnings,
+                line_no,
+                f"禁止された制御/双方向文字 ({bad_ch}) を含むためスキップしました",
+                on_lossy,
+            )
+            continue
 
         cols = raw_line.split("\t")
         if len(cols) < 2:

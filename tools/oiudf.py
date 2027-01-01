@@ -405,6 +405,11 @@ def _finalize_header(
             raise OiudfFormatError(f"Invalid directive key syntax at line {line_no}: '#@{key}'")
 
         if key in MULTI_VALUE_DIRECTIVES:
+            if not value:
+                doc.warnings.append(
+                    WarningMessage(line_no, f"空の #@{key} ディレクティブを無視しました")
+                )
+                continue
             doc.directives.setdefault(key, []).append(value)
         elif key in STANDARD_DIRECTIVES:
             if key == "lang" and (not value or not BCP47_RE.match(value)):
