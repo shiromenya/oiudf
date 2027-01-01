@@ -2,19 +2,20 @@
 #@lang ja-JP
 
 # 正常系：小文字英字・記号の読み、大文字小文字・空白を保持した word
+# （固有名詞は言語中立のため word_lang 省略可、英語動詞は #@lang ja-JP 継承＋word_lang=en-US）
 github	GitHub	proper
 vscode	VS Code	proper
 discord	Discord	proper
 youtube	YouTube	proper
 ;ty	ありがとうございます。	snippet
-merge	merge	verb		lang=en-US
-refactor	リファクタ	noun:sahen
+merge	merge	verb		word_lang=en-US
 
 # 異常系：reading に ASCII 大文字 (A-Z) を含む行は行エラー（警告2件）
 GitHub	GitHub	proper
 ;TY	ありがとうございます。	snippet
 
-# 異常系：日本語固有活用品詞に英字読みを指定した行は行エラー（警告3件）
+# 異常系：日本語固有活用品詞（動詞・サ変名詞・形容動詞）に英字読みを指定した行は行エラー（警告4件）
 run	run	verb:godan:ra
 compile	コンパイルする	verb:sahen
 argue	論ずる	verb:zuru
+refactor	リファクタ	noun:sahen

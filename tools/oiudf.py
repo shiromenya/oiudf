@@ -57,6 +57,8 @@ VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)$")
 POS_SYNTAX_RE = re.compile(r"^[a-z0-9-]+(:[a-z0-9-]+)*$")
 ASCII_DIGITS_RE = re.compile(r"^[0-9]+$")
 ASCII_UPPER_RE = re.compile(r"[A-Z]")
+ASCII_LOWER_RE = re.compile(r"[a-z]")
+JA_STEM_POS = {"noun:sahen", "noun:adjectival"}
 
 STANDARD_POS_ROOTS = {
     "noun",
@@ -511,6 +513,10 @@ def _validate_pos(
             raise FieldSyntaxError(
                 f"品詞 '{pos}' の終止形語尾 {expected_endings} と reading '{reading}' が一致しません"
             )
+    if pos in JA_STEM_POS and ASCII_LOWER_RE.search(reading):
+        raise FieldSyntaxError(
+            f"日本語固有の活用語幹品詞 '{pos}' の reading に ASCII 英字は使用できません: '{reading}'"
+        )
     return pos
 
 

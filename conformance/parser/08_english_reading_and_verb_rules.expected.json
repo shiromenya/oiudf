@@ -45,16 +45,9 @@
       "pos": "verb",
       "comment": "",
       "flags": {
-        "lang": "en-US"
+        "word_lang": "en-US"
       }
-    },
-    {
-      "reading": "refactor",
-      "word": "リファクタ",
-      "pos": "noun:sahen",
-      "comment": "",
-      "flags": {}
     }
   ],
-  "warning_count": 5
+  "warning_count": 6
 }
