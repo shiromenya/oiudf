@@ -242,8 +242,7 @@ OIUDF では `english-reading` のような Capability 宣言は設けず、パ�
 
 **日本語活用品詞の語尾整合性検査と英字読みの扱い**：
 * かな語尾の切り出しを伴う日本語固有の動詞品詞（**`verb:godan:*`, `verb:ichidan`, `verb:sahen`, `verb:zuru`, `verb:kahen`**）は、`reading` の末尾が対応するかな終止形語尾（五段各行 `〜う`〜`〜る`、一段 `〜る`、サ変 `〜する`、ザ変 `〜ずる`/`〜づる`、カ変 `〜くる`、カタカナ含む）と一致しなければならない。一致しない行（英字で終わる `reading` を含む）は、`noun` へ暗黙変換せず**行レベルの検証エラー**としてスキップ（警告出力）する。
-* 日本語固有の活用語幹品詞（**`noun:sahen`, `noun:adjectival`**）も、日本語の「〜する」「〜な／だ」接続を前提とするため、ASCII 英字（`a-z`）を含む `reading` は不可とし**行レベルの検証エラー**としてスキップする。
-* 上記以外の日本語固有活用を持たない品詞（`noun`, `proper`, `proper:*`, `snippet`, `symbol`, `verb`［活用型未指定］, `adjective` 等）は、小文字 ASCII 英字（`a-z`）を含む `reading` を許容する（例：英語の動詞を `verb`、英字読みの固有名詞を `proper`、`;ty` のような定型文を `snippet` として登録できる）。
+* 語尾切り出しを伴わない品詞（`noun`, `noun:sahen`, `noun:adjectival`, `noun:*`, `proper`, `proper:*`, `snippet`, `symbol`, `verb`［活用型未指定］, `adjective` 等）は、小文字 ASCII 英字（`a-z`）を含む `reading` を許容する（例：`push	push	noun:sahen` や `refactor	refactor	noun:sahen` のような英語のサ変名詞、英語の動詞 `verb`、英字読みの固有名詞 `proper`、`;ty` のような定型文 `snippet` を登録できる）。
 
 ### ターゲットIME・変換器での品詞解決順序（フォールバック規則）
 

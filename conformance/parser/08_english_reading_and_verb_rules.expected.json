@@ -47,7 +47,25 @@
       "flags": {
         "word_lang": "en-US"
       }
+    },
+    {
+      "reading": "push",
+      "word": "push",
+      "pos": "noun:sahen",
+      "comment": "",
+      "flags": {
+        "word_lang": "en-US"
+      }
+    },
+    {
+      "reading": "refactor",
+      "word": "refactor",
+      "pos": "noun:sahen",
+      "comment": "",
+      "flags": {
+        "word_lang": "en-US"
+      }
     }
   ],
-  "warning_count": 6
+  "warning_count": 5
 }

@@ -17,7 +17,7 @@
 | `05_requires_recommends_forward_compat` | `#@oiudf 0.3` / `#@oiudf-requires 0.2` / `#@oiudf-recommends 0.3` による互換フォールバックモード（未知標準ディレクティブ・未知標準フラグ・未知細分類品詞の警告付き処理とラウンドトリップ） |
 | `06_compat_kanji_security_source` | `word` の CJK 互換漢字（`U+FA19` 神・`U+FA26` 都・`U+F9DC` 隆・`U+FA10` 塚）非NFC保持と新字共存、複数 `#@source` の配列保持・往復、禁止制御文字（ESC/BEL）および双方向制御文字（RLO/LRI）の警告スキップ |
 | `07_lang_word_lang_tag_bcp47` | 入力言語 `lang`・単語言語 `word_lang`・全言語対象 `lang=*`、5つ組主キー共存、`tag` 複数指定と重複マージ、BCP 47 文法検証と大文字小文字正規化（`JA-jp`→`ja-JP` 等） |
-| `08_english_reading_and_verb_rules` | 英語を含む `reading`（小文字 `a-z` のみ・`A-Z` 拒否）と `word`（大文字小文字・空白保持）、日本語固有活用品詞（`verb:godan:*`/`ichidan`/`sahen`/`zuru`/`kahen` および `noun:sahen`/`noun:adjectival`）での英字読み拒否と `verb`/`proper`/`snippet` での許容 |
+| `08_english_reading_and_verb_rules` | 英語を含む `reading`（小文字 `a-z` のみ・`A-Z` 拒否）と `word`（大文字小文字・空白保持）、日本語固有動詞品詞（`verb:godan:*`/`ichidan`/`sahen`/`zuru`/`kahen`）での英字読み拒否と `noun:sahen`/`verb`/`proper`/`snippet` での許容 |
 
 ### 2. `parser/errors/` — ファイル全体の拒否テスト
 

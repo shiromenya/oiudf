@@ -14,9 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from oiudf import (
-    ASCII_LOWER_RE,
     ASCII_UPPER_RE,
-    JA_STEM_POS,
     JA_VERB_ENDINGS,
     Document,
     Entry,
@@ -464,16 +462,6 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             if on_lossy == "preserve":
                 flags["x-mozc-pos"] = mozc_pos
             pos = "noun"
-        elif pos in JA_STEM_POS and ASCII_LOWER_RE.search(reading):
-            _record_lossy(
-                doc.warnings,
-                line_no,
-                f"品詞 '{mozc_pos}' は英字読み不可のため 'noun' へ退避しました",
-                on_lossy,
-            )
-            if on_lossy == "preserve":
-                flags["x-mozc-pos"] = mozc_pos
-            pos = "noun"
 
         _upsert_entry(
             doc,
@@ -650,16 +638,6 @@ def import_msime(
                 if on_lossy == "preserve":
                     flags["x-msime-pos"] = ms_pos
                 pos = "noun"
-        elif pos in JA_STEM_POS and ASCII_LOWER_RE.search(reading):
-            _record_lossy(
-                doc.warnings,
-                line_no,
-                f"品詞 '{ms_pos}' は英字読み不可のため 'noun' へ退避しました",
-                on_lossy,
-            )
-            if on_lossy == "preserve":
-                flags["x-msime-pos"] = ms_pos
-            pos = "noun"
 
         _upsert_entry(
             doc,
@@ -842,17 +820,6 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             )
             if on_lossy == "preserve":
                 flags["x-gboard-pos"] = gb_pos
-
-        if pos in JA_STEM_POS and ASCII_LOWER_RE.search(shortcut):
-            _record_lossy(
-                doc.warnings,
-                line_no,
-                f"品詞 '{gb_pos}' は英字読み不可のため 'noun' へ退避しました",
-                on_lossy,
-            )
-            if on_lossy == "preserve":
-                flags["x-gboard-pos"] = gb_pos
-            pos = "noun"
 
         valid_lang = normalize_bcp47(lang) or "" if lang else ""
         if lang and not valid_lang:
