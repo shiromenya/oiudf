@@ -1,0 +1,20 @@
+name: OIUDF Conformance Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run conformance test suite
+        run: python tools/run_conformance.py
+      - name: Validate example dictionaries
+        run: |
+          python tools/oiudf.py validate examples/basic.tsv
+          python tools/oiudf.py validate examples/mozc_compat.tsv

@@ -1,0 +1,14 @@
+#@oiudf 0.1
+
+# Mozc 品詞エイリアスおよび特殊品詞の変換
+やまさき	山崎	姓
+りふぁくた	リファクタ	名詞サ変
+きれい	綺麗	名詞形動
+ごへんかん	誤変換候補	抑制単語	Mozc由来
+よそく	予測専用語	サジェストのみ	Mozc由来
+さん	様	接尾人名
+
+# フラグの競合解決（後勝ち、suppress優先、最初の'='で分割、空要素無視）
+ゆうせん	優先単語	名詞		priority=low,priority=high,
+よくせい	抑制優先	名詞		suggest_only,priority=high,suppress
+かくちょう	独自値テスト	名詞		x-demo-query=a=b,,x-demo-bool
