@@ -121,9 +121,9 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 * **文字コード**：明示指定（`utf-16le`, `cp932`, `utf-8`）、または `auto`（BOM `FF FE` なら UTF-16LE、BOM `EF BB BF` または妥当な UTF-8 なら UTF-8、それ以外は `cp932` としてデコード）。
 * **ヘッダ・コメント**：行頭が `!` で始まる行（`!Microsoft IME Dictionary Tool` 等）および空行を無視する。
 
-### MS-IME 全品詞の完全対応表
+### MS-IME 品詞対応表
 
-出典：Microsoft IME 辞書ツール品詞一覧および `google/mozc` `src/data/user_pos/third_party_pos_map.def` の MS-IME 品詞定義。
+出典・対象範囲：Windows 10/11 MS-IME 辞書ツールの標準品詞、および `google/mozc` `src/data/user_pos/third_party_pos_map.def` のうちユーザー辞書で用いられる主要品詞を対象とする。上記以外の旧バージョン（Office IME 等）由来の内部品詞が出現した場合は、未知品詞として警告を出力し `noun`（`--on-lossy preserve` 時は `x-msime-pos=<元品詞>` 退避）で扱う。
 
 | MS-IME 品詞名 | OIUDF `pos` | 追加 `flags` / 備考（△は警告＋`x-msime-pos` 退避） | 1対1往復 |
 | :--- | :--- | :--- | :---: |
@@ -140,7 +140,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `数詞` | `noun:number` | | ○ |
 | `冠数詞` | `prefix:number` | | ○ |
 | `単漢字` | `noun:single-kanji` | | ○ |
-| `固有名詞` / `その他固有名詞` | `proper` | `その他固有名詞` は△ | ○/△ |
+| `固有名詞` / `その他固有名詞` / `その他の固有名詞` | `proper` | `その他*` は△ | ○/△ |
 | `人名` | `proper:person` | | ○ |
 | `姓` | `proper:person:surname` | | ○ |
 | `名` | `proper:person:given` | | ○ |
@@ -163,8 +163,11 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `五段動詞` | `verb` | 活用行未特定（△） | △ |
 | `形容詞` | `adjective` | 語尾 `い` | ○ |
 | `形容詞ガル` | `adjective` | ガル接続属性なし（△） | △ |
+| `形容詞ュウ` | `adjective` | ウ音便・文語属性なし（△） | △ |
 | `形容動詞タル` | `noun:adjectival` | タル活用属性なし（△） | △ |
+| `形容動詞ノ` | `noun:adjectival` | ノ接続属性なし（△） | △ |
 | `副詞` | `adverb` | | ○ |
+| `さ変副詞` | `adverb` | サ変接続属性なし（△） | △ |
 | `連体詞` | `prenominal` | | ○ |
 | `接続詞` | `conjunction` | | ○ |
 | `感動詞` | `interjection` | | ○ |
@@ -175,6 +178,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `姓名接頭語` | `prefix:person` | | ○ |
 | `地名接頭語` | `prefix:place` | | ○ |
 | `接尾語` | `suffix:general` | | ○ |
+| `丁寧接尾語` | `suffix:general` | 丁寧属性なし（△） | △ |
 | `姓名接尾語` | `suffix:person` | | ○ |
 | `地名接尾語` | `suffix:place` | | ○ |
 | `助数詞` | `suffix:counter` | | ○ |
@@ -227,6 +231,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `助数詞` | `suffix:counter` | | ○ |
 | `接頭語` | `prefix` | | ○ |
 | `接尾語` | `suffix:general` | | ○ |
+| `丁寧接尾語` | `suffix:general` | 丁寧属性なし（△） | △ |
 | `短縮よみ` | `snippet` | | ○ |
 | `顔文字` | `symbol:kaomoji` | | ○ |
 | `記号` | `symbol` | | ○ |
