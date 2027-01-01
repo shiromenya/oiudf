@@ -8,6 +8,7 @@ Standard library only (Python 3.10+). Licensed under CC0 1.0 Universal.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -891,6 +892,35 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
     return "\n".join(out_lines) + "\n", warnings
 
 
+def _write_report(
+    report_path: Path,
+    *,
+    command: str,
+    fmt: str,
+    input_path: Path,
+    on_lossy: str,
+    entry_count: int,
+    warnings: list[WarningMessage],
+    aborted: bool = False,
+    error: str | None = None,
+) -> None:
+    payload: dict[str, Any] = {
+        "command": command,
+        "format": fmt,
+        "input": str(input_path),
+        "on_lossy": on_lossy,
+        "entry_count": entry_count,
+        "warning_count": len(warnings),
+        "warnings": [w.to_dict() for w in warnings],
+        "aborted": aborted,
+    }
+    if error is not None:
+        payload["error"] = error
+    report_path.write_bytes(
+        (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="OIUDF v0.2-draft format converter (mozc, msime, gboard)"
@@ -901,6 +931,7 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("--from", dest="fmt", choices=("mozc", "msime", "gboard"), required=True)
     imp.add_argument("--encoding", default="auto", help="Input encoding for msime (auto, utf-16le, cp932, utf-8)")
     imp.add_argument("--on-lossy", choices=("preserve", "warn", "strict"), default="preserve")
+    imp.add_argument("--report", type=Path, help="Write structured JSON lossy/warning report to file")
     imp.add_argument("input", type=Path)
     imp.add_argument("-o", "--output", type=Path)
 
@@ -908,6 +939,7 @@ def main(argv: list[str] | None = None) -> int:
     exp.add_argument("--to", dest="fmt", choices=("mozc", "msime", "gboard"), required=True)
     exp.add_argument("--encoding", default="default", help="Output encoding for msime (default=utf-16le with BOM, or utf-8)")
     exp.add_argument("--on-lossy", choices=("preserve", "warn", "strict"), default="preserve")
+    exp.add_argument("--report", type=Path, help="Write structured JSON lossy/warning report to file")
     exp.add_argument("input", type=Path)
     exp.add_argument("-o", "--output", type=Path)
 
@@ -925,6 +957,17 @@ def main(argv: list[str] | None = None) -> int:
 
             for w in doc.warnings:
                 print(f"[WARN] line {w.line}: {w.message}", file=sys.stderr)
+
+            if args.report:
+                _write_report(
+                    args.report,
+                    command="import",
+                    fmt=args.fmt,
+                    input_path=args.input,
+                    on_lossy=args.on_lossy,
+                    entry_count=len(doc.entries),
+                    warnings=doc.warnings,
+                )
 
             out_text = serialize_oiudf(doc)
             if args.output:
@@ -951,6 +994,17 @@ def main(argv: list[str] | None = None) -> int:
             for w in warnings:
                 print(f"[WARN] entry {w.line}: {w.message}", file=sys.stderr)
 
+            if args.report:
+                _write_report(
+                    args.report,
+                    command="export",
+                    fmt=args.fmt,
+                    input_path=args.input,
+                    on_lossy=args.on_lossy,
+                    entry_count=len(doc.entries),
+                    warnings=warnings,
+                )
+
             if args.output:
                 args.output.write_bytes(out_bytes)
             else:
@@ -958,6 +1012,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
     except (OiudfFormatError, ConversionAbortedError, UnicodeDecodeError) as exc:
+        if args.report:
+            _write_report(
+                args.report,
+                command=args.command,
+                fmt=args.fmt,
+                input_path=args.input,
+                on_lossy=args.on_lossy,
+                entry_count=0,
+                warnings=[],
+                aborted=True,
+                error=str(exc),
+            )
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2
 
