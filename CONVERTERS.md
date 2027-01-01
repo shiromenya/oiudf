@@ -100,8 +100,8 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `句読点` | `symbol:punctuation` | | ○ |
 | `独立語` | `interjection` | `感動詞` と統合（警告＋`x-mozc-pos=独立語`） | △ |
 | `品詞なし` | `noun` | `名詞` と統合（警告＋`x-mozc-pos=品詞なし`） | △ |
-| `副詞可能`（旧別名） | `noun:adverbial` | | ○ |
-| `単漢字`（旧別名） | `noun:single-kanji` | | ○ |
+| `副詞可能`（旧別名） | `noun:adverbial` | 近似（警告＋`x-mozc-pos=副詞可能`） | △ |
+| `単漢字`（旧別名） | `noun:single-kanji` | 近似（警告＋`x-mozc-pos=単漢字`） | △ |
 
 ※表に存在しない未知の品詞文字列が出現した場合は、警告を出力し `noun`（`preserve` 時は `x-mozc-pos=<元文字列>` を付与）へフォールバックする。また、`動詞*` / `形容詞` で `reading` の末尾が終止形語尾と一致しないエントリは警告を出して `noun`（＋`x-mozc-pos`）へ退避する。
 
@@ -217,7 +217,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `姓` | `proper:person:surname` | | ○ |
 | `名` | `proper:person:given` | | ○ |
 | `地名` | `proper:place` | | ○ |
-| `団体` / `組織` | `proper:org` | | ○ |
+| `団体` / `組織` | `proper:org` | `組織` は近似（警告＋`x-gboard-pos=組織`） | ○/△ |
 | `固有名詞` | `proper` | | ○ |
 | `動詞` | `verb` | 活用行情報なし | ○ |
 | `形容詞` | `adjective` | | ○ |

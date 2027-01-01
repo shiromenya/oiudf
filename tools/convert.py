@@ -722,8 +722,15 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
         flags: dict[str, Any] = {}
         if gb_pos in GBOARD_TO_OIUDF:
             pos, is_exact = GBOARD_TO_OIUDF[gb_pos]
-            if not is_exact and on_lossy == "preserve":
-                flags["x-gboard-pos"] = gb_pos
+            if not is_exact:
+                _record_lossy(
+                    doc.warnings,
+                    line_no,
+                    f"Gboard品詞 '{gb_pos}' を OIUDF '{pos}' へ近似変換しました",
+                    on_lossy,
+                )
+                if on_lossy == "preserve":
+                    flags["x-gboard-pos"] = gb_pos
         else:
             pos = "noun"
             _record_lossy(
