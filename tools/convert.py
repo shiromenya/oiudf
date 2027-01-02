@@ -291,6 +291,7 @@ GBOARD_TO_OIUDF: dict[str, tuple[str, bool]] = {
     "助数詞": ("suffix:counter", True),
     "接頭語": ("prefix", True),
     "接尾語": ("suffix:general", True),
+    "丁寧接尾語": ("suffix:general", False),
     "短縮よみ": ("snippet", True),
     "顔文字": ("symbol:kaomoji", True),
     "記号": ("symbol", True),
@@ -714,6 +715,8 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
         elif isinstance(entry.flags.get("x-msime-pos"), str) and entry.flags["x-msime-pos"] in MSIME_TO_OIUDF:
             ms_pos = entry.flags["x-msime-pos"]
             consumed_flags.add("x-msime-pos")
+            if ms_pos == "単漢字" and entry.flags.get("standalone_only") is True:
+                consumed_flags.add("standalone_only")
         elif entry.flags.get("standalone_only") is True:
             consumed_flags.add("standalone_only")
             if entry.pos == "noun" and len(entry.word) == 1:
