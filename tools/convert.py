@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from oiudf import (
+    ASCII_UPPER_RE,
     JA_VERB_ENDINGS,
     Document,
     Entry,
@@ -331,6 +332,23 @@ def _record_lossy(
         raise ConversionAbortedError(f"Line {line_no}: {msg}")
 
 
+def _lowercase_ascii_reading(
+    reading: str,
+    line_no: int,
+    warnings: list[WarningMessage],
+    on_lossy: str,
+) -> str:
+    if not ASCII_UPPER_RE.search(reading):
+        return reading
+    _record_lossy(
+        warnings,
+        line_no,
+        f"reading '{reading}' に含まれる ASCII 大文字 (A-Z) を小文字へ正規化しました",
+        on_lossy,
+    )
+    return ASCII_UPPER_RE.sub(lambda m: m.group(0).lower(), reading)
+
+
 def _decode_legacy_bytes(raw: bytes, encoding: str) -> str:
     if encoding != "auto":
         text = raw.decode(encoding)
@@ -399,7 +417,7 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             continue
 
         cols = raw_line.split("\t")
-        reading = normalize_nfc(cols[0])
+        reading = _lowercase_ascii_reading(normalize_nfc(cols[0]), line_no, doc.warnings, on_lossy)
         word = cols[1] if len(cols) > 1 else ""
         mozc_pos = normalize_nfc(cols[2]) if len(cols) > 2 and cols[2] != "" else "名詞"
         comment = cols[3] if len(cols) > 3 else ""
@@ -435,7 +453,7 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             if on_lossy == "preserve":
                 flags["x-mozc-pos"] = mozc_pos
 
-        if pos in JA_VERB_ENDINGS and reading[-1] not in JA_VERB_ENDINGS[pos]:
+        if pos in JA_VERB_ENDINGS and not reading.endswith(JA_VERB_ENDINGS[pos]):
             _record_lossy(
                 doc.warnings,
                 line_no,
@@ -562,7 +580,7 @@ def import_msime(
             continue
 
         cols = raw_line.split("\t")
-        reading = normalize_nfc(cols[0])
+        reading = _lowercase_ascii_reading(normalize_nfc(cols[0]), line_no, doc.warnings, on_lossy)
         word = cols[1] if len(cols) > 1 else ""
         ms_pos = normalize_nfc(cols[2]) if len(cols) > 2 and cols[2] != "" else "名詞"
         comment = cols[3] if len(cols) > 3 else ""
@@ -596,8 +614,9 @@ def import_msime(
                 flags["x-msime-pos"] = ms_pos
 
         if pos in JA_VERB_ENDINGS:
-            hira_end, kata_end = JA_VERB_ENDINGS[pos]
-            if reading[-1] not in (hira_end, kata_end) and word[-1] not in (hira_end, kata_end):
+            endings = JA_VERB_ENDINGS[pos]
+            hira_end = endings[0]
+            if not reading.endswith(endings) and not word.endswith(endings):
                 orig_r, orig_w = reading, word
                 reading = reading + hira_end
                 word = word + hira_end
@@ -610,7 +629,7 @@ def import_msime(
                 if on_lossy == "preserve":
                     flags["x-msime-orig-reading"] = orig_r
                     flags["x-msime-orig-word"] = orig_w
-            elif reading[-1] not in (hira_end, kata_end):
+            elif not reading.endswith(endings):
                 _record_lossy(
                     doc.warnings,
                     line_no,
@@ -753,7 +772,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
             _record_lossy(doc.warnings, line_no, "タブを含まない不正行をスキップしました", on_lossy)
             continue
 
-        shortcut = normalize_nfc(cols[0])
+        shortcut = _lowercase_ascii_reading(normalize_nfc(cols[0]), line_no, doc.warnings, on_lossy)
         word = cols[1]
         lang = normalize_nfc(cols[2]) if len(cols) > 2 else ""
         if gboard_version == 1:

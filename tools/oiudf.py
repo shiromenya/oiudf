@@ -56,6 +56,7 @@ BCP47_LANGTAG_RE = re.compile(
 VERSION_RE = re.compile(r"^([0-9]+)\.([0-9]+)$")
 POS_SYNTAX_RE = re.compile(r"^[a-z0-9-]+(:[a-z0-9-]+)*$")
 ASCII_DIGITS_RE = re.compile(r"^[0-9]+$")
+ASCII_UPPER_RE = re.compile(r"[A-Z]")
 
 STANDARD_POS_ROOTS = {
     "noun",
@@ -128,7 +129,7 @@ STANDARD_POS_SET = {
     "snippet",
 }
 
-JA_VERB_ENDINGS: dict[str, tuple[str, str]] = {
+JA_VERB_ENDINGS: dict[str, tuple[str, ...]] = {
     "verb:ichidan": ("る", "ル"),
     "verb:godan:wa": ("う", "ウ"),
     "verb:godan:wa-uonbin": ("う", "ウ"),
@@ -141,6 +142,9 @@ JA_VERB_ENDINGS: dict[str, tuple[str, str]] = {
     "verb:godan:ba": ("ぶ", "ブ"),
     "verb:godan:ma": ("む", "ム"),
     "verb:godan:ra": ("る", "ル"),
+    "verb:sahen": ("する", "スル"),
+    "verb:zuru": ("ずる", "づる", "ズル", "ヅル"),
+    "verb:kahen": ("くる", "クル"),
 }
 
 
@@ -503,7 +507,7 @@ def _validate_pos(
             raise FieldSyntaxError(f"標準一覧にない細分類品詞です: '{pos}'")
     if pos in JA_VERB_ENDINGS:
         expected_endings = JA_VERB_ENDINGS[pos]
-        if not reading or reading[-1] not in expected_endings:
+        if not reading or not reading.endswith(expected_endings):
             raise FieldSyntaxError(
                 f"品詞 '{pos}' の終止形語尾 {expected_endings} と reading '{reading}' が一致しません"
             )
@@ -673,6 +677,11 @@ def parse_oiudf(text: str) -> Document:
 
             if not reading or not word:
                 raise FieldSyntaxError("reading または word が空文字列です")
+
+            if ASCII_UPPER_RE.search(reading):
+                raise FieldSyntaxError(
+                    f"reading に ASCII 大文字 (A-Z) は使用できません: '{reading}'"
+                )
 
             for field_val in (reading, word, comment):
                 bad_ch = find_forbidden_char(field_val)

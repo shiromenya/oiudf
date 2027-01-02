@@ -219,6 +219,25 @@ def main() -> int:
         failed += 1
         print("[FAIL] export_msime --on-lossy strict did NOT abort on '!' reading!")
 
+    # 3f. Converter lowercases ASCII A-Z in reading with lossy warning (and aborts in strict)
+    gb_upper_raw = "# Gboard Dictionary version:2\nBTW\tby the way\ten-US\t短縮よみ\n".encode("utf-8")
+    gb_upper_doc = import_gboard(gb_upper_raw, on_lossy="preserve")
+    if (
+        len(gb_upper_doc.entries) != 1
+        or gb_upper_doc.entries[0].reading != "btw"
+        or len(gb_upper_doc.warnings) != 1
+    ):
+        failed += 1
+        print("[FAIL] import_gboard did not lowercase ASCII A-Z reading with warning")
+    else:
+        try:
+            import_gboard(gb_upper_raw, on_lossy="strict")
+        except ConversionAbortedError:
+            print("[PASS] import_gboard uppercase reading lowercase normalization & strict abort OK")
+        else:
+            failed += 1
+            print("[FAIL] import_gboard --on-lossy strict did NOT abort on uppercase reading!")
+
     # 4. Examples check
     ex_basic = read_oiudf_file(repo_root / "examples" / "basic.oiudf.tsv")
     if ex_basic.warnings:

@@ -26,6 +26,9 @@ OIUDF `v0.2-draft` は、**単一の厳格な正規形式（Canonical Format）*
 #@updated 2027-01-01
 
 めるたいぷ	Meltype	proper
+github	GitHub	proper
+vscode	VS Code	proper
+;ty	ありがとうございます。	snippet
 やまさき	山崎	proper:person:surname	山﨑と区別
 ぐぐる	ググる	verb:godan:ra
 いく	行く	verb:godan:ka-sokuon
