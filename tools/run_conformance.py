@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run OIUDF v0.2-draft parser and converter conformance suites."""
+"""Run OIUDF v0.3-draft parser and converter conformance suites."""
 
 from __future__ import annotations
 
@@ -158,13 +158,13 @@ def main() -> int:
         failed += 1
         print("[FAIL] converters/gboard empty language tag round-trip failed")
     else:
-        star_doc = parse_oiudf("#@oiudf 0.2\n#@lang ja-JP\nあ\t亜\tnoun\t\tlang=*\n")
+        star_doc = parse_oiudf("#@oiudf 0.3\n#@lang ja-JP\nあ\t亜\tnoun\tlang=*\n")
         star_exp, star_warns = export_gboard(star_doc, on_lossy="strict")
         if "あ\t亜\t\t名詞" not in star_exp or star_warns:
             failed += 1
             print("[FAIL] converters/gboard lang=* export to empty language failed")
         else:
-            wl_doc = parse_oiudf("#@oiudf 0.2\n#@lang ja-JP\nてすと\tTest\tnoun\t\tword_lang=en-US\n")
+            wl_doc = parse_oiudf("#@oiudf 0.3\n#@lang ja-JP\nてすと\tTest\tnoun\tword_lang=en-US\n")
             try:
                 export_gboard(wl_doc, on_lossy="strict")
             except ConversionAbortedError:
@@ -174,7 +174,7 @@ def main() -> int:
                 print("[FAIL] export_gboard --on-lossy strict did NOT abort on word_lang!")
 
     # 3d. Export --on-lossy strict must abort on dropped tag / x-* flags across ALL 3 exporters
-    lossy_doc = parse_oiudf("#@oiudf 0.2\nあ\t亜\tnoun\t\ttag=dev,x-demo-flag\n")
+    lossy_doc = parse_oiudf("#@oiudf 0.3\nあ\t亜\tnoun\ttag=dev,x-demo-flag\n")
     for name, fn in (("mozc", export_mozc), ("msime", export_msime), ("gboard", export_gboard)):
         try:
             fn(lossy_doc, on_lossy="strict")
@@ -190,7 +190,7 @@ def main() -> int:
             print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on dropped tag/x-* flags!")
 
     # 3e. Comment-prefix readings (# for Mozc/Gboard, ! for MS-IME) must warn & skip (abort in strict)
-    hash_doc = parse_oiudf("#@oiudf 0.2\n\\#include\t#include <stdio.h>\tsnippet\n")
+    hash_doc = parse_oiudf("#@oiudf 0.3\n\\#include\t#include <stdio.h>\tsnippet\n")
     for name, fn in (("mozc", export_mozc), ("gboard", export_gboard)):
         try:
             fn(hash_doc, on_lossy="strict")
@@ -205,7 +205,7 @@ def main() -> int:
             failed += 1
             print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on '#' reading!")
 
-    bang_doc = parse_oiudf("#@oiudf 0.2\n!important\t!important\tsnippet\n")
+    bang_doc = parse_oiudf("#@oiudf 0.3\n!important\t!important\tsnippet\n")
     try:
         export_msime(bang_doc, on_lossy="strict")
     except ConversionAbortedError:
@@ -238,6 +238,64 @@ def main() -> int:
             failed += 1
             print("[FAIL] import_gboard --on-lossy strict did NOT abort on uppercase reading!")
 
+    # 3g. v0.3 features: annotation <-> comment round-trip, description strict abort,
+    #     MS-IME 単漢字 <-> noun+standalone_only round-trip, standalone_only -> 短縮よみ fallback,
+    #     and typo_correction skip + strict abort.
+    ann_mozc_raw = "はな\t花\t名詞\t植物\n".encode("utf-8")
+    ann_mozc_doc = import_mozc(ann_mozc_raw, on_lossy="strict")
+    ann_mozc_exp, ann_mozc_warns = export_mozc(ann_mozc_doc, on_lossy="strict")
+    if (
+        ann_mozc_doc.entries[0].flags.get("annotation") != "植物"
+        or "はな\t花\t名詞\t植物" not in ann_mozc_exp
+        or ann_mozc_warns
+    ):
+        failed += 1
+        print("[FAIL] converters/mozc annotation <-> comment round-trip failed")
+    else:
+        print("[PASS] converters/mozc annotation <-> comment round-trip OK")
+
+    desc_doc = parse_oiudf("#@oiudf 0.3\nはな\t花\tnoun\tannotation=植物,description=植物の生殖器官\n")
+    for name, fn in (("mozc", export_mozc), ("msime", export_msime), ("gboard", export_gboard)):
+        try:
+            fn(desc_doc, on_lossy="strict")
+        except ConversionAbortedError:
+            print(f"[PASS] export_{name} strict abort on description OK")
+        else:
+            failed += 1
+            print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on description!")
+
+    tankanji_raw = "!Microsoft IME Dictionary Tool\r\nあし\t蘆\t単漢字\tイネ科\r\n".encode("utf-8")
+    tankanji_doc = import_msime(tankanji_raw, encoding="utf-8", on_lossy="strict")
+    tankanji_ms_exp, tankanji_ms_warns = export_msime(tankanji_doc, on_lossy="strict")
+    tankanji_mozc_exp, tankanji_mozc_warns = export_mozc(tankanji_doc, on_lossy="warn")
+    if (
+        tankanji_doc.entries[0].pos != "noun"
+        or tankanji_doc.entries[0].flags.get("standalone_only") is not True
+        or "あし\t蘆\t単漢字\tイネ科" not in tankanji_ms_exp
+        or tankanji_ms_warns
+        or "あし\t蘆\t短縮よみ\tイネ科" not in tankanji_mozc_exp
+        or not tankanji_mozc_warns
+    ):
+        failed += 1
+        print("[FAIL] converters standalone_only / MS-IME 単漢字 round-trip or Mozc 短縮よみ fallback failed")
+    else:
+        print("[PASS] converters standalone_only (MS-IME 単漢字 exact round-trip & Mozc 短縮よみ fallback) OK")
+
+    typo_doc = parse_oiudf("#@oiudf 0.3\nにやりーいこーる\tニアリーイコール\tnoun\ttypo_correction\n")
+    for name, fn in (("mozc", export_mozc), ("msime", export_msime), ("gboard", export_gboard)):
+        try:
+            fn(typo_doc, on_lossy="strict")
+        except ConversionAbortedError:
+            out_txt, warns = fn(typo_doc, on_lossy="warn")
+            if not warns or "ニアリーイコール" in out_txt:
+                failed += 1
+                print(f"[FAIL] export_{name} did not skip typo_correction with warning")
+            else:
+                print(f"[PASS] export_{name} typo_correction skip & strict abort OK")
+        else:
+            failed += 1
+            print(f"[FAIL] export_{name} --on-lossy strict did NOT abort on typo_correction!")
+
     # 4. Examples check
     ex_basic = read_oiudf_file(repo_root / "examples" / "basic.oiudf.tsv")
     if ex_basic.warnings:
@@ -250,7 +308,7 @@ def main() -> int:
         print(f"\n{failed} test(s) failed.", file=sys.stderr)
         return 1
 
-    print("\nAll OIUDF v0.2-draft parser, error, and converter conformance tests passed!")
+    print("\nAll OIUDF v0.3-draft parser, error, and converter conformance tests passed!")
     return 0
 
 

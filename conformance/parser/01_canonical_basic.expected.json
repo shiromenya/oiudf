@@ -1,6 +1,6 @@
 {
   "directives": {
-    "oiudf": "0.2",
+    "oiudf": "0.3",
     "id": "com.example.basic-test",
     "name": "基本テスト辞書",
     "version": "1.0.0",
@@ -16,42 +16,38 @@
       "reading": "めるたいぷ",
       "word": "Meltype",
       "pos": "proper",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "やまさき",
       "word": "山崎",
       "pos": "proper:person:surname",
-      "comment": "山﨑と区別",
-      "flags": {}
+      "flags": {
+        "annotation": "山﨑と区別"
+      }
     },
     {
       "reading": "みにまる",
       "word": "最小構成",
       "pos": "noun",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "ぐぐる",
       "word": "ググる",
       "pos": "verb:godan:ra",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "いく",
       "word": "行く",
       "pos": "verb:godan:ka-sokuon",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "ひき",
       "word": "匹",
       "pos": "suffix:counter",
-      "comment": "",
       "flags": {}
     }
   ],

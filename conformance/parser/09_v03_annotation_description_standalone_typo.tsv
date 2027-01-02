@@ -1,0 +1,25 @@
+#@oiudf 0.3
+#@lang ja-JP
+
+# 1. annotation と description の使い分け・エスケープ・併用
+はな	花	noun	annotation=植物,description=植物の生殖器官で\,色や香りを持つもの
+はな	鼻	noun	annotation=器官,description=顔の中央にあり呼吸や嗅覚をつかさどる器官
+かみ	紙	noun	description=植物繊維をすいて薄く平らにしたもの
+かみ	髪	noun	annotation=毛髪
+
+# 2. standalone_only（単漢字・単独変換専用）と symbol:kaomoji との独立性
+あし	蘆	noun	standalone_only,annotation=イネ科の多年草
+わーい	ヽ(^o^)ノ	symbol:kaomoji	standalone_only=true
+えがお	(^_^)	symbol:kaomoji	standalone_only=false
+
+# 3. typo_correction（誤字訂正辞書：1行1読み）
+にやりーいこーる	ニアリーイコール	noun	typo_correction,annotation=誤記訂正
+ぶれすれっど	ブレスレット	noun	typo_correction=true
+
+# 4. 異常系：削除された品詞・5列目・空の annotation/description・不正な真偽値（計6件）
+あるふぁべっと	Test	noun:alphabet
+たんかんじ	蘆	noun:single-kanji
+ごれつ	単語	noun	annotation=注釈	5列目
+からちゅうしゃく	単語	noun	annotation=
+からせつめい	単語	noun	description
+ふせいごじ	単語	noun	typo_correction=yes

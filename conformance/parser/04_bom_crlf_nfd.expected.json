@@ -1,6 +1,6 @@
 {
   "directives": {
-    "oiudf": "0.2",
+    "oiudf": "0.3",
     "name": "BOM・CRLF・NFDテスト"
   },
   "entries": [
@@ -8,15 +8,17 @@
       "reading": "がっこう",
       "word": "学校",
       "pos": "noun",
-      "comment": "NFCで上書き",
-      "flags": {}
+      "flags": {
+        "annotation": "NFCで上書き"
+      }
     },
     {
       "reading": "ぱそこん",
       "word": "パソコン",
       "pos": "noun",
-      "comment": "NFD半濁点",
-      "flags": {}
+      "flags": {
+        "annotation": "NFD半濁点"
+      }
     }
   ],
   "warning_count": 1
