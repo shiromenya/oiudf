@@ -1,6 +1,6 @@
-# OIUDF 外部形式変換仕様書（Converters Specification）v0.2-draft
+# OIUDF 外部形式変換仕様書（Converters Specification）v0.3-draft
 
-本仕様書は、既存のIME辞書フォーマットと OIUDF（`v0.2-draft`）との間で明示的な相互変換を行うコンバーターの仕様を定義する。
+本仕様書は、既存のIME辞書フォーマットと OIUDF（`v0.3-draft`）との間で明示的な相互変換を行うコンバーターの仕様を定義する。
 
 OIUDF パーサー本体は既存フォーマットを直接読み込まないため、文字コード変換・ヘッダ解析・品詞マッピング・エスケープ変換・情報欠落の警告はすべて本変換仕様に基づいてコンバーターが担う。
 
@@ -70,7 +70,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `名詞サ変` | `noun:sahen` | | ○ |
 | `名詞形動` | `noun:adjectival` | | ○ |
 | `数` | `noun:number` | | ○ |
-| `アルファベット` | `noun:alphabet` | | ○ |
+| `アルファベット` | `noun` | 近似（警告＋`x-mozc-pos=アルファベット`） | △ |
 | `記号` | `symbol` | | ○ |
 | `顔文字` | `symbol:kaomoji` | | ○ |
 | `副詞` | `adverb` | | ○ |
@@ -103,17 +103,18 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `独立語` | `interjection` | `感動詞` と統合（警告＋`x-mozc-pos=独立語`） | △ |
 | `品詞なし` | `noun` | `名詞` と統合（警告＋`x-mozc-pos=品詞なし`） | △ |
 | `副詞可能`（旧別名） | `noun:adverbial` | 近似（警告＋`x-mozc-pos=副詞可能`） | △ |
-| `単漢字`（旧別名） | `noun:single-kanji` | 近似（警告＋`x-mozc-pos=単漢字`） | △ |
+| `単漢字`（旧別名） | `noun` | `standalone_only`（警告＋`x-mozc-pos=単漢字`） | △ |
 
 ※表に存在しない未知の品詞文字列が出現した場合は、警告を出力し `noun`（`preserve` 時は `x-mozc-pos=<元文字列>` を付与）へフォールバックする。また、`動詞*` / `形容詞` で `reading` の末尾が終止形語尾と一致しないエントリは警告を出して `noun`（＋`x-mozc-pos`）へ退避する。
 
 ### 書き出し規則（OIUDF → `mozc`）
 
-1. `flags` に `suppress`（`true`）があれば品詞を `抑制単語` とし、なければ `suggest_only`（`true`）があれば `サジェストのみ` とする。
-2. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。品詞の近似、および Mozc 形式で表現できないすべてのフラグ（`cost`・`lang`・`word_lang`・`tag`、使用されなかった `suggest_only`、および復元に使用された `x-mozc-pos` 以外のすべての `x-*` フラグ）の破棄が生じる場合は必ず lossy 警告を出力する（`--on-lossy strict` 時はエラー終了）。
-3. Mozc TSV は行頭 `#` をコメント行とみなすため、`reading` が `#` で始まるエントリは取り込めない。該当行は lossy 警告を出して出力をスキップする（`strict` ではエラー）。
-4. Mozc TSV はフィールド内改行・タブを表現できないため、`reading`, `word`, `comment` に改行やタブが含まれる場合は警告（`strict` ではエラー）を出したうえで半角スペースに置換する。
-5. Mozc 実装（`user_dictionary_util.cc` のフィールド長上限）に合わせ、`reading`, `word`, `comment` のいずれかが UTF-8 で **300 バイト** を超えるエントリは警告を出してスキップする（`strict` ではエラー）。
+1. `typo_correction=true` の行は Mozc に誤字辞書機能がないため、lossy 警告を出して出力をスキップする（`strict` ではエラー）。
+2. `flags` に `suppress`（`true`）があれば品詞を `抑制単語` とし、なければ `suggest_only`（`true`）があれば `サジェストのみ` とする。`standalone_only`（`true`）がある場合は、通常の `名詞` 等として誤連接するのを防ぐため `短縮よみ` へ出力する（元の品詞が `snippet` 以外の場合は lossy 警告）。
+3. 上記以外で `x-mozc-pos` が存在する場合はその品詞名を使用し、なければ `SPEC.md` 5章の解決順序（完全一致 → 右から `:` を削り親検索 → `名詞`）で Mozc 品詞へ写す（例：`verb:godan:ka-sokuon` → `動詞カ行五段`、`verb:godan:wa-uonbin` → `動詞ワ行五段`、`suffix` → `接尾一般`、`pronoun` → `名詞`）。`annotation` フラグは Mozc の4列目（`comment`）へ出力する。品詞の近似、および Mozc 形式で表現できないすべてのフラグ（`cost`・`lang`・`word_lang`・`tag`・`description`、使用されなかった `suggest_only`/`standalone_only`、および復元に使用された `x-mozc-pos` 以外のすべての `x-*` フラグ）の破棄が生じる場合は必ず lossy 警告を出力する（`--on-lossy strict` 時はエラー終了）。
+4. Mozc TSV は行頭 `#` をコメント行とみなすため、`reading` が `#` で始まるエントリは取り込めない。該当行は lossy 警告を出して出力をスキップする（`strict` ではエラー）。
+5. Mozc TSV はフィールド内改行・タブを表現できないため、`reading`, `word`, `annotation` に改行やタブが含まれる場合は警告（`strict` ではエラー）を出したうえで半角スペースに置換する。
+6. Mozc 実装（`user_dictionary_util.cc` のフィールド長上限）に合わせ、`reading`, `word`, `annotation` のいずれかが UTF-8 で **300 バイト** を超えるエントリは警告を出してスキップする（`strict` ではエラー）。
 
 ---
 
@@ -142,7 +143,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `代名詞` | `pronoun` | | ○ |
 | `数詞` | `noun:number` | | ○ |
 | `冠数詞` | `prefix:number` | | ○ |
-| `単漢字` | `noun:single-kanji` | | ○ |
+| `単漢字` | `noun` | `standalone_only` フラグを付与（1文字語は `単漢字` へ1対1往復） | ○ |
 | `固有名詞` / `その他固有名詞` / `その他の固有名詞` | `proper` | `その他*` は△ | ○/△ |
 | `人名` | `proper:person` | | ○ |
 | `姓` | `proper:person:surname` | | ○ |
@@ -196,8 +197,9 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 ### 書き出し規則（OIUDF → `msime`）
 
 * 文字コードは既定で **UTF-16LE（BOM付）＋ CRLF**（オプションで UTF-8 出力も可）、先頭に `!Microsoft IME Dictionary Tool` ヘッダを出力する。
-* `suppress=true` の行は品詞を `抑制単語` として出力する。`suggest_only=true` は MS-IME に直接の品詞がないため `短縮よみ` へ近似して lossy 警告を出す。
-* MS-IME 形式で表現できないすべてのフラグ（`cost`・`lang`・`word_lang`・`tag`、復元に使用された `x-msime-pos` 以外のすべての `x-*` フラグ）の破棄、およびフィールド内改行・タブのスペース置換が生じた場合は必ず lossy 警告を出す（`strict` ではエラー）。
+* `typo_correction=true` の行は MS-IME に誤字辞書機能がないため lossy 警告を出してスキップする（`strict` ではエラー）。
+* `suppress=true` の行は品詞を `抑制単語` として出力する。`suggest_only=true` は MS-IME に直接の品詞がないため `短縮よみ` へ近似して lossy 警告を出す。`standalone_only=true` は `pos == noun` かつ1文字の `word` であれば `単漢字`（1対1往復）、それ以外は `短縮よみ` へ近似して lossy 警告を出す。
+* `annotation` フラグは MS-IME の4列目（コメント）へ出力する。MS-IME 形式で表現できないすべてのフラグ（`cost`・`lang`・`word_lang`・`tag`・`description`、復元に使用された `x-msime-pos` 以外のすべての `x-*` フラグ）の破棄、およびフィールド内改行・タブのスペース置換が生じた場合は必ず lossy 警告を出す（`strict` ではエラー）。
 * MS-IME は行頭 `!` をヘッダ・コメント行とみなすため、`reading` が `!` で始まるエントリは lossy 警告を出して出力をスキップする（`strict` ではエラー）。
 * MS-IME の文字数上限（読み最大 32 文字、語最大 60 文字）を超えるエントリは警告スキップする（`strict` ではエラー）。
 
@@ -246,4 +248,4 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 * 先頭に `# Gboard Dictionary version:2` を出力し、UTF-8（BOMなし）・LF で `reading \t word \t lang \t gboard_pos` の4列を出力する。3列目にはエントリの**実効 `lang`** を出力し、全言語対象（`*` または未指定）は空文字列 `""` に戻す。
 * Gboard は行頭 `#` をコメント行とみなすため、`reading` が `#` で始まるエントリは lossy 警告を出して出力をスキップする（`strict` ではエラー）。
-* `suppress=true` の行は Gboard に抑制機能がないため lossy 警告を出して除外する（`strict` ではエラー）。`comment` の破棄、Gboard で表現できないすべてのフラグ（`cost`・`suggest_only`・`word_lang`・`tag`、および復元に使用された `x-gboard-pos` 以外のすべての `x-*` フラグ）の破棄、ならびにフィールド内改行・タブのスペース置換が生じた場合も必ず lossy 警告を出す（`strict` ではエラー）。
+* `suppress=true` および `typo_correction=true` の行は Gboard に該当機能がないため lossy 警告を出して除外する（`strict` ではエラー）。`standalone_only=true` の行は `短縮よみ` へ近似して lossy 警告を出す。Gboard で表現できないすべてのフラグ（`cost`・`suggest_only`・`word_lang`・`tag`・`annotation`・`description`、および復元に使用された `x-gboard-pos` 以外のすべての `x-*` フラグ）の破棄、ならびにフィールド内改行・タブのスペース置換が生じた場合も必ず lossy 警告を出す（`strict` ではエラー）。

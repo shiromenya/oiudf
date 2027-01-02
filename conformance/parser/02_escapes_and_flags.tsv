@@ -1,13 +1,13 @@
-#@oiudf 0.2
+#@oiudf 0.3
 
    
 　　
-\#	♯	symbol	音楽記号
+\#	♯	symbol	annotation=音楽記号
 \#include	#include <stdio.h>	snippet
 かいぎょう	1行目\n2行目\tタブ\rCR	snippet
 ぱす	C:\\Users\\demo\\new	snippet
-すぺーす	  leading and trailing  	snippet	 前後スペース 
-よくせい1	抑制A	noun		suppress
-よくせい2	抑制B	noun		suppress=true,suggest_only=false
-きょうぞん	一時ミュート語	noun		suppress,suggest_only,cost=1500
-ふくごう	Test	noun:alphabet		cost=0,lang=en-US,tag=dev\,team,x-demo-bool,x-demo-str=true,x-demo-url=https://example.com/?a=1&b=2\,3
+すぺーす	  leading and trailing  	snippet	annotation= 前後スペース 
+よくせい1	抑制A	noun	suppress
+よくせい2	抑制B	noun	suppress=true,suggest_only=false
+きょうぞん	一時ミュート語	noun	suppress,suggest_only,cost=1500
+ふくごう	Test	noun	cost=0,lang=en-US,tag=dev\,team,x-demo-bool,x-demo-str=true,x-demo-url=https://example.com/?a=1&b=2\,3

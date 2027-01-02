@@ -1,13 +1,12 @@
 {
   "directives": {
-    "oiudf": "0.2"
+    "oiudf": "0.3"
   },
   "entries": [
     {
       "reading": "めーる",
       "word": "example@example.com",
       "pos": "snippet",
-      "comment": "",
       "flags": {
         "lang": "ja-JP"
       }
@@ -16,7 +15,6 @@
       "reading": "btw",
       "word": "by the way",
       "pos": "snippet",
-      "comment": "",
       "flags": {
         "lang": "en-US"
       }

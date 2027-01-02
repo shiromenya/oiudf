@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict canonical parser, validator, and formatter for OIUDF v0.2-draft.
+"""Strict canonical parser, validator, and formatter for OIUDF v0.3-draft.
 
 Reads and writes ONLY canonical OIUDF files (requires #@oiudf).
 Supports #@oiudf-requires and #@oiudf-recommends version negotiation.
@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 SUPPORTED_MAJOR = 0
-SUPPORTED_MINOR = 2
+SUPPORTED_MINOR = 3
 PARSER_VERSION = (SUPPORTED_MAJOR, SUPPORTED_MINOR)
 
 CANONICAL_DIRECTIVE_ORDER = (
@@ -81,8 +81,6 @@ STANDARD_POS_SET = {
     "noun:adjectival",
     "noun:adverbial",
     "noun:number",
-    "noun:alphabet",
-    "noun:single-kanji",
     "pronoun",
     "proper",
     "proper:person",
@@ -161,7 +159,6 @@ class Entry:
     reading: str
     word: str
     pos: str = "noun"
-    comment: str = ""
     flags: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -169,7 +166,6 @@ class Entry:
             "reading": self.reading,
             "word": self.word,
             "pos": self.pos,
-            "comment": self.comment,
             "flags": self.flags,
         }
 
@@ -257,7 +253,7 @@ def parse_oiudf_bytes(raw: bytes) -> Document:
 
 
 def unescape_field(text: str) -> str:
-    """Strictly unescape reading, word, or comment columns."""
+    """Strictly unescape reading or word columns."""
     out: list[str] = []
     i = 0
     n = len(text)
@@ -542,7 +538,18 @@ def _parse_flags(
         if not DIRECTIVE_KEY_RE.match(key):
             raise FieldSyntaxError(f"不正なフラグキー構文です: '{key}'")
 
-        is_standard = key in {"suppress", "suggest_only", "cost", "lang", "word_lang", "tag"}
+        is_standard = key in {
+            "suppress",
+            "suggest_only",
+            "standalone_only",
+            "typo_correction",
+            "cost",
+            "lang",
+            "word_lang",
+            "tag",
+            "annotation",
+            "description",
+        }
         is_vendor = bool(VENDOR_KEY_RE.match(key))
         if not is_standard and not is_vendor:
             if not key.startswith("x-") and forward_compat:
@@ -563,7 +570,7 @@ def _parse_flags(
             )
         seen_keys.add(key)
 
-        if key in {"suppress", "suggest_only"}:
+        if key in {"suppress", "suggest_only", "standalone_only", "typo_correction"}:
             if not has_eq or val == "true":
                 flags[key] = True
             elif val == "false":
@@ -600,6 +607,10 @@ def _parse_flags(
             tags = set(flags.get("tag", []))
             tags.add(val)
             flags["tag"] = sorted(tags)
+        elif key in {"annotation", "description"}:
+            if not has_eq or val == "":
+                raise FieldSyntaxError(f"{key} フラグには非空の文字列値が必要です")
+            flags[key] = val
         else:
             flags[key] = val if has_eq else True
 
@@ -662,9 +673,9 @@ def parse_oiudf(text: str) -> Document:
                 WarningMessage(line_no, "列数が2未満（タブなし）のためスキップしました")
             )
             continue
-        if len(cols) > 5:
+        if len(cols) > 4:
             doc.warnings.append(
-                WarningMessage(line_no, f"列数が上限5を超えています（{len(cols)}列）")
+                WarningMessage(line_no, f"列数が上限4を超えています（{len(cols)}列）")
             )
             continue
 
@@ -672,8 +683,7 @@ def parse_oiudf(text: str) -> Document:
             reading = normalize_nfc(unescape_field(cols[0]))
             word = unescape_field(cols[1])
             raw_pos = cols[2] if len(cols) > 2 and cols[2] != "" else "noun"
-            comment = unescape_field(cols[3]) if len(cols) > 3 else ""
-            raw_flags = cols[4] if len(cols) > 4 else ""
+            raw_flags = cols[3] if len(cols) > 3 else ""
 
             if not reading or not word:
                 raise FieldSyntaxError("reading または word が空文字列です")
@@ -683,7 +693,7 @@ def parse_oiudf(text: str) -> Document:
                     f"reading に ASCII 大文字 (A-Z) は使用できません: '{reading}'"
                 )
 
-            for field_val in (reading, word, comment):
+            for field_val in (reading, word):
                 bad_ch = find_forbidden_char(field_val)
                 if bad_ch is not None:
                     raise FieldSyntaxError(
@@ -700,7 +710,7 @@ def parse_oiudf(text: str) -> Document:
             doc.warnings.append(WarningMessage(line_no, str(exc)))
             continue
 
-        entry = Entry(reading=reading, word=word, pos=pos, comment=comment, flags=flags)
+        entry = Entry(reading=reading, word=word, pos=pos, flags=flags)
         default_lang = doc.directives.get("lang", "*")
         effective_lang = str(entry.flags.get("lang", default_lang))
         word_lang = str(entry.flags.get("word_lang", ""))
@@ -733,6 +743,10 @@ def format_flags_canonical(flags: dict[str, Any]) -> str:
         tokens.append("suppress")
     if flags.get("suggest_only") is True:
         tokens.append("suggest_only")
+    if flags.get("standalone_only") is True:
+        tokens.append("standalone_only")
+    if flags.get("typo_correction") is True:
+        tokens.append("typo_correction")
     if "cost" in flags:
         tokens.append(f"cost={flags['cost']}")
     if "lang" in flags:
@@ -742,6 +756,10 @@ def format_flags_canonical(flags: dict[str, Any]) -> str:
     if "tag" in flags:
         for t in sorted(set(flags["tag"])):
             tokens.append(f"tag={escape_flag_value(str(t))}")
+    if "annotation" in flags:
+        tokens.append(f"annotation={escape_flag_value(str(flags['annotation']))}")
+    if "description" in flags:
+        tokens.append(f"description={escape_flag_value(str(flags['description']))}")
 
     vendor_keys = sorted(k for k in flags if k.startswith("x-"))
     for k in vendor_keys:
@@ -754,7 +772,7 @@ def format_flags_canonical(flags: dict[str, Any]) -> str:
 
 
 def serialize_oiudf(doc: Document) -> str:
-    """Serialize a Document into deterministic Canonical OIUDF v0.2 form."""
+    """Serialize a Document into deterministic Canonical OIUDF v0.3 form."""
     lines: list[str] = []
     directives = dict(doc.directives)
     directives.setdefault("oiudf", f"{SUPPORTED_MAJOR}.{SUPPORTED_MINOR}")
@@ -780,13 +798,10 @@ def serialize_oiudf(doc: Document) -> str:
     for entry in doc.entries:
         r_esc = escape_field(entry.reading, is_reading=True)
         w_esc = escape_field(entry.word)
-        c_esc = escape_field(entry.comment)
         f_esc = format_flags_canonical(entry.flags)
 
         if f_esc:
-            lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}\t{c_esc}\t{f_esc}")
-        elif c_esc:
-            lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}\t{c_esc}")
+            lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}\t{f_esc}")
         else:
             lines.append(f"{r_esc}\t{w_esc}\t{entry.pos}")
 
@@ -811,7 +826,7 @@ def resolve_pos_with_fallback(pos: str, target_map: dict[str, str], default_pos:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="OIUDF v0.2-draft canonical CLI (parse, validate, format)"
+        description="OIUDF v0.3-draft canonical CLI (parse, validate, format)"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 

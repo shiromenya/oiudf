@@ -1,15 +1,15 @@
 # Open IME User Dictionary Format (OIUDF)
 
-> **Status: `v0.2-draft` (RFC / 試験公開中)**  
+> **Status: `v0.3-draft` (RFC / 試験公開中)**  
 > 本リポジトリは、IME間でユーザー辞書を曖昧さなく移行・配布・交換するための共通正規フォーマット（Draft）です。`v1.0` 正式策定に向けて、IME開発者およびユーザーからのフィードバックを募集しています。
 
 ## 概要
 
-OIUDF `v0.2-draft` は、**単一の厳格な正規形式（Canonical Format）**と**既存IME形式との明示的な変換器（Converters）**を分離した設計を採用しています。
+OIUDF `v0.3-draft` は、**単一の厳格な正規形式（Canonical Format・最大4列）**と**既存IME形式との明示的な変換器（Converters）**を分離した設計を採用しています。
 
-* **曖昧さゼロの正規形式**：`#@oiudf 0.2` ヘッダ必須、UTF-8・LF 統一、厳格なエスケープ規則により、他形式のTSVを誤読しない。
-* **機械可読な ASCII 階層品詞**：`proper:person:surname`、`verb:godan:ra`、`suffix:counter`、`snippet` などの階層識別子を採用し、言語タグ（`#@lang` / `lang=`）により多言語エントリにも対応。
-* **型付きフラグと数値コスト**：`suppress`（完全抑制）、`suggest_only`、`cost=0..10000`（既定値 `5000`、小さいほど優先）、`lang=<BCP47>`、`tag=<分類>`、および値エスケープ対応の `x-<vendor>-*` 独自拡張。
+* **曖昧さゼロの正規形式**：`#@oiudf 0.3` ヘッダ必須、UTF-8・LF 統一、最大4列（`reading`, `word`, `pos`, `flags`）、厳格なエスケープ規則により他形式のTSVを誤読しない。
+* **機械可読な ASCII 階層品詞**：`proper:person:surname`、`verb:godan:ra`、`suffix:counter`、`snippet` などの階層識別子を採用し、言語タグ（`#@lang` / `lang=` / `word_lang=`）により日英混在・多言語エントリにも対応。
+* **型付きフラグと数値コスト**：`suppress`、`suggest_only`、`standalone_only`、`typo_correction`、`cost=0..10000`、`lang`、`word_lang`、`tag`（複数可）、`annotation`（短い注釈）、`description`（長い説明）、および `x-<vendor>-*` 独自拡張。
 * **独立した既存形式コンバーター**：Mozc（Google日本語入力）・MS-IME・Gboard との完全な品詞対応表および情報欠落の退避（`x-<format>-pos`）・警告機構を別仕様として定義。
 
 *English Summary: OIUDF (Open IME User Dictionary Format) defines a strict, UTF-8, TSV-based canonical user dictionary format (`#@oiudf 0.2`) with ASCII hierarchical POS identifiers, typed flags (`suppress`, `suggest_only`, numeric `cost=0..10000`, BCP 47 `lang`, `tag`, and `x-<vendor>-*`), paired with explicit, loss-aware converters for Mozc, MS-IME, and Gboard.*
@@ -17,25 +17,27 @@ OIUDF `v0.2-draft` は、**単一の厳格な正規形式（Canonical Format）*
 ## クイック例
 
 ```tsv
-#@oiudf 0.2
+#@oiudf 0.3
 #@id com.example.common-sample
 #@name 共通ユーザー辞書サンプル
-#@version 0.2.0
+#@version 0.3.0
 #@lang ja-JP
 #@license CC0-1.0
-#@updated 2027-01-01
+#@updated 2027-01-02
 
 めるたいぷ	Meltype	proper
 github	GitHub	proper
 vscode	VS Code	proper
 ;ty	ありがとうございます。	snippet
-やまさき	山崎	proper:person:surname	山﨑と区別
+やまさき	山崎	proper:person:surname	annotation=山﨑と区別
+はな	花	noun	description=種子植物が成長し、茎の先や枝につける生殖器官。
+あし	蘆	noun	standalone_only
 ぐぐる	ググる	verb:godan:ra
-いく	行く	verb:godan:ka-sokuon
-あいさつ	お世話になっております。\nよろしくお願いいたします。	snippet
-ごへんかん	誤変換候補	noun		suppress
-ぷろぐらむ	プログラム	noun		cost=2000
-てすと	Test	noun:alphabet		cost=3000,word_lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST
+push	push	noun:sahen	word_lang=en-US
+にやりーいこーる	≒	symbol	typo_correction
+ごへんかん	誤変換候補	noun	suppress
+ぷろぐらむ	プログラム	noun	cost=2000
+てすと	Test	noun	cost=3000,word_lang=en-US,tag=dev,x-meltype-candidates=Test\,TEST
 ```
 
 ## リポジトリ構成

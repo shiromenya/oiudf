@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Explicit converters between OIUDF v0.2-draft and Mozc, MS-IME, and Gboard.
+"""Explicit converters between OIUDF v0.3-draft and Mozc, MS-IME, and Gboard.
 
 Implements CONVERTERS.md (encoding conversion, complete POS tables, lossy handling).
 Standard library only (Python 3.10+). Licensed under CC0 1.0 Universal.
@@ -54,7 +54,7 @@ MOZC_TO_OIUDF: dict[str, tuple[str, dict[str, Any], bool]] = {
     "名詞サ変": ("noun:sahen", {}, True),
     "名詞形動": ("noun:adjectival", {}, True),
     "数": ("noun:number", {}, True),
-    "アルファベット": ("noun:alphabet", {}, True),
+    "アルファベット": ("noun", {}, False),
     "記号": ("symbol", {}, True),
     "顔文字": ("symbol:kaomoji", {}, True),
     "副詞": ("adverb", {}, True),
@@ -87,7 +87,7 @@ MOZC_TO_OIUDF: dict[str, tuple[str, dict[str, Any], bool]] = {
     "独立語": ("interjection", {}, False),
     "品詞なし": ("noun", {}, False),
     "副詞可能": ("noun:adverbial", {}, False),
-    "単漢字": ("noun:single-kanji", {}, False),
+    "単漢字": ("noun", {"standalone_only": True}, False),
 }
 
 OIUDF_TO_MOZC: dict[str, str] = {
@@ -95,7 +95,6 @@ OIUDF_TO_MOZC: dict[str, str] = {
     "noun:sahen": "名詞サ変",
     "noun:adjectival": "名詞形動",
     "noun:number": "数",
-    "noun:alphabet": "アルファベット",
     "proper": "固有名詞",
     "proper:person": "人名",
     "proper:person:surname": "姓",
@@ -156,7 +155,7 @@ MSIME_TO_OIUDF: dict[str, tuple[str, dict[str, Any], bool]] = {
     "代名詞": ("pronoun", {}, True),
     "数詞": ("noun:number", {}, True),
     "冠数詞": ("prefix:number", {}, True),
-    "単漢字": ("noun:single-kanji", {}, True),
+    "単漢字": ("noun", {"standalone_only": True}, True),
     "固有名詞": ("proper", {}, True),
     "その他固有名詞": ("proper", {}, False),
     "その他の固有名詞": ("proper", {}, False),
@@ -227,7 +226,6 @@ OIUDF_TO_MSIME: dict[str, str] = {
     "noun:adjectival": "形動名詞",
     "noun:adverbial": "副詞的名詞",
     "noun:number": "数詞",
-    "noun:single-kanji": "単漢字",
     "pronoun": "代名詞",
     "proper": "固有名詞",
     "proper:person": "人名",
@@ -397,7 +395,7 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
     if lines and lines[-1] == "":
         lines.pop()
 
-    doc = Document(directives={"oiudf": "0.2", "lang": "ja-JP"})
+    doc = Document(directives={"oiudf": "0.3", "lang": "ja-JP"})
     entry_index: dict[tuple[str, str, str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
@@ -464,10 +462,13 @@ def import_mozc(raw: bytes, *, on_lossy: str = "preserve") -> Document:
                 flags["x-mozc-pos"] = mozc_pos
             pos = "noun"
 
+        if comment:
+            flags["annotation"] = comment
+
         _upsert_entry(
             doc,
             entry_index,
-            Entry(reading=reading, word=word, pos=pos, comment=comment, flags=flags),
+            Entry(reading=reading, word=word, pos=pos, flags=flags),
             line_no,
         )
 
@@ -488,6 +489,15 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
             )
             continue
 
+        if entry.flags.get("typo_correction") is True:
+            _record_lossy(
+                warnings,
+                idx,
+                "Mozcは誤字訂正辞書(typo_correction)に非対応のため出力をスキップしました",
+                on_lossy,
+            )
+            continue
+
         consumed_flags: set[str] = set()
 
         if entry.flags.get("suppress") is True:
@@ -504,6 +514,18 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
         elif isinstance(entry.flags.get("x-mozc-pos"), str) and entry.flags["x-mozc-pos"] in MOZC_TO_OIUDF:
             mozc_pos = entry.flags["x-mozc-pos"]
             consumed_flags.add("x-mozc-pos")
+            if mozc_pos == "単漢字" and entry.flags.get("standalone_only") is True:
+                consumed_flags.add("standalone_only")
+        elif entry.flags.get("standalone_only") is True:
+            consumed_flags.add("standalone_only")
+            mozc_pos = "短縮よみ"
+            if entry.pos != "snippet":
+                _record_lossy(
+                    warnings,
+                    idx,
+                    f"standalone_only 付き '{entry.pos}' を非連接の Mozc '短縮よみ' へ近似出力しました",
+                    on_lossy,
+                )
         elif entry.pos in OIUDF_TO_MOZC_APPROX:
             mozc_pos = OIUDF_TO_MOZC_APPROX[entry.pos]
             _record_lossy(
@@ -522,6 +544,10 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
                     on_lossy,
                 )
 
+        ann = str(entry.flags.get("annotation", ""))
+        if "annotation" in entry.flags:
+            consumed_flags.add("annotation")
+
         dropped_flags = sorted(k for k in entry.flags if k not in consumed_flags)
         if dropped_flags:
             _record_lossy(
@@ -531,7 +557,7 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
                 on_lossy,
             )
 
-        fields = [entry.reading, entry.word, entry.comment]
+        fields = [entry.reading, entry.word, ann]
         if any("\n" in f or "\r" in f or "\t" in f for f in fields):
             _record_lossy(
                 warnings,
@@ -541,7 +567,7 @@ def export_mozc(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, list
             )
         r = entry.reading.replace("\r", "").replace("\n", " ").replace("\t", " ")
         w = entry.word.replace("\r", "").replace("\n", " ").replace("\t", " ")
-        c = entry.comment.replace("\r", "").replace("\n", " ").replace("\t", " ")
+        c = ann.replace("\r", "").replace("\n", " ").replace("\t", " ")
 
         if any(len(s.encode("utf-8")) > 300 for s in (r, w, c)):
             _record_lossy(warnings, idx, "Mozcのバイト長上限(300B)を超えるためスキップしました", on_lossy)
@@ -560,7 +586,7 @@ def import_msime(
     if lines and lines[-1] == "":
         lines.pop()
 
-    doc = Document(directives={"oiudf": "0.2", "lang": "ja-JP"})
+    doc = Document(directives={"oiudf": "0.3", "lang": "ja-JP"})
     entry_index: dict[tuple[str, str, str, str, str], int] = {}
 
     for line_no, raw_line in enumerate(lines, start=1):
@@ -640,10 +666,13 @@ def import_msime(
                     flags["x-msime-pos"] = ms_pos
                 pos = "noun"
 
+        if comment:
+            flags["annotation"] = comment
+
         _upsert_entry(
             doc,
             entry_index,
-            Entry(reading=reading, word=word, pos=pos, comment=comment, flags=flags),
+            Entry(reading=reading, word=word, pos=pos, flags=flags),
             line_no,
         )
 
@@ -664,6 +693,15 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
             )
             continue
 
+        if entry.flags.get("typo_correction") is True:
+            _record_lossy(
+                warnings,
+                idx,
+                "MS-IMEは誤字訂正辞書(typo_correction)に非対応のため出力をスキップしました",
+                on_lossy,
+            )
+            continue
+
         consumed_flags: set[str] = set()
 
         if entry.flags.get("suppress") is True:
@@ -676,6 +714,19 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
         elif isinstance(entry.flags.get("x-msime-pos"), str) and entry.flags["x-msime-pos"] in MSIME_TO_OIUDF:
             ms_pos = entry.flags["x-msime-pos"]
             consumed_flags.add("x-msime-pos")
+        elif entry.flags.get("standalone_only") is True:
+            consumed_flags.add("standalone_only")
+            if entry.pos == "noun" and len(entry.word) == 1:
+                ms_pos = "単漢字"
+            else:
+                ms_pos = "短縮よみ"
+                if entry.pos != "snippet":
+                    _record_lossy(
+                        warnings,
+                        idx,
+                        f"standalone_only 付き '{entry.pos}' を非連接の MS-IME '短縮よみ' へ近似しました",
+                        on_lossy,
+                    )
         elif entry.pos in OIUDF_TO_MSIME_APPROX:
             ms_pos = OIUDF_TO_MSIME_APPROX[entry.pos]
             _record_lossy(warnings, idx, f"OIUDF '{entry.pos}' を MS-IME '{ms_pos}' へ近似しました", on_lossy)
@@ -689,6 +740,10 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
                     on_lossy,
                 )
 
+        ann = str(entry.flags.get("annotation", ""))
+        if "annotation" in entry.flags:
+            consumed_flags.add("annotation")
+
         dropped_flags = sorted(k for k in entry.flags if k not in consumed_flags)
         if dropped_flags:
             _record_lossy(
@@ -698,7 +753,7 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
                 on_lossy,
             )
 
-        fields = [entry.reading, entry.word, entry.comment]
+        fields = [entry.reading, entry.word, ann]
         if any("\n" in f or "\r" in f or "\t" in f for f in fields):
             _record_lossy(
                 warnings,
@@ -708,7 +763,7 @@ def export_msime(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, lis
             )
         r = entry.reading.replace("\r", "").replace("\n", " ").replace("\t", " ")
         w = entry.word.replace("\r", "").replace("\n", " ").replace("\t", " ")
-        c = entry.comment.replace("\r", "").replace("\n", " ").replace("\t", " ")
+        c = ann.replace("\r", "").replace("\n", " ").replace("\t", " ")
 
         if len(r) > 32 or len(w) > 60:
             _record_lossy(warnings, idx, "MS-IMEの文字数上限(読み32/語60)を超えるためスキップしました", on_lossy)
@@ -725,7 +780,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
     if lines and lines[-1] == "":
         lines.pop()
 
-    doc = Document(directives={"oiudf": "0.2"})
+    doc = Document(directives={"oiudf": "0.3"})
     parsed_rows: list[tuple[int, str, str, str, str, dict[str, Any]]] = []
     gboard_version: int | None = None
     seen_data = False
@@ -840,7 +895,7 @@ def import_gboard(raw: bytes, *, on_lossy: str = "preserve") -> Document:
         _upsert_entry(
             doc,
             entry_index,
-            Entry(reading=shortcut, word=word, pos=pos, comment="", flags=flags),
+            Entry(reading=shortcut, word=word, pos=pos, flags=flags),
             line_no,
         )
 
@@ -866,6 +921,15 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
             _record_lossy(warnings, idx, "Gboardは抑制単語に非対応のため出力をスキップしました", on_lossy)
             continue
 
+        if entry.flags.get("typo_correction") is True:
+            _record_lossy(
+                warnings,
+                idx,
+                "Gboardは誤字訂正辞書(typo_correction)に非対応のため出力をスキップしました",
+                on_lossy,
+            )
+            continue
+
         consumed_flags: set[str] = set()
         if "lang" in entry.flags:
             consumed_flags.add("lang")
@@ -873,6 +937,16 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
         if isinstance(entry.flags.get("x-gboard-pos"), str) and entry.flags["x-gboard-pos"] in GBOARD_TO_OIUDF:
             gb_pos = entry.flags["x-gboard-pos"]
             consumed_flags.add("x-gboard-pos")
+        elif entry.flags.get("standalone_only") is True:
+            consumed_flags.add("standalone_only")
+            gb_pos = "短縮よみ"
+            if entry.pos != "snippet":
+                _record_lossy(
+                    warnings,
+                    idx,
+                    f"standalone_only 付き '{entry.pos}' を非連接の Gboard '短縮よみ' へ近似しました",
+                    on_lossy,
+                )
         else:
             gb_pos, is_exact = resolve_pos_with_fallback(entry.pos, OIUDF_TO_GBOARD, "名詞")
             if not is_exact:
@@ -882,9 +956,6 @@ def export_gboard(doc: Document, *, on_lossy: str = "preserve") -> tuple[str, li
                     f"OIUDF品詞 '{entry.pos}' を Gboard '{gb_pos}' へフォールバックしました",
                     on_lossy,
                 )
-
-        if entry.comment:
-            _record_lossy(warnings, idx, "Gboard出力では comment が破棄されます", on_lossy)
 
         dropped_flags = sorted(k for k in entry.flags if k not in consumed_flags)
         if dropped_flags:
@@ -942,7 +1013,7 @@ def _write_report(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="OIUDF v0.2-draft format converter (mozc, msime, gboard)"
+        description="OIUDF v0.3-draft format converter (mozc, msime, gboard)"
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 

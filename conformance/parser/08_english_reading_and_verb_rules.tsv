@@ -1,4 +1,4 @@
-#@oiudf 0.2
+#@oiudf 0.3
 #@lang ja-JP
 
 # 正常系：小文字英字・記号の読み、大文字小文字・空白を保持した word
@@ -8,9 +8,9 @@ vscode	VS Code	proper
 discord	Discord	proper
 youtube	YouTube	proper
 ;ty	ありがとうございます。	snippet
-merge	merge	verb		word_lang=en-US
-push	push	noun:sahen		word_lang=en-US
-refactor	refactor	noun:sahen		word_lang=en-US
+merge	merge	verb	word_lang=en-US
+push	push	noun:sahen	word_lang=en-US
+refactor	refactor	noun:sahen	word_lang=en-US
 
 # 異常系：reading に ASCII 大文字 (A-Z) を含む行は行エラー（警告2件）
 GitHub	GitHub	proper

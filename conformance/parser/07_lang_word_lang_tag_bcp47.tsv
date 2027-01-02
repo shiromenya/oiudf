@@ -1,24 +1,24 @@
-#@oiudf 0.2
+#@oiudf 0.3
 #@lang JA-jp
 
 # 1. lang だけが異なる同一 (reading, word, pos) は別エントリとして共存
-てすと	Test	noun:alphabet		lang=ja-JP
-てすと	Test	noun:alphabet		lang=en-US
+てすと	Test	noun	lang=ja-JP
+てすと	Test	noun	lang=en-US
 
 # 2. 入力言語 (#@lang ja-JP 継承) と単語言語 (word_lang) の併用
-てすと	Test	noun:alphabet		word_lang=EN-us
+てすと	Test	noun	word_lang=EN-us
 
 # 3. #@lang があるファイルでの全言語対象エントリ (lang=*)
-きょうつう	共通記号	symbol		lang=*
+きょうつう	共通記号	symbol	lang=*
 
 # 4. tag の複数指定（重複排除・ソート）と、JA-jp/ja-JP 正規化後の重複行でのタグマージ
-かおもじ	¯\\_(ツ)_/¯	symbol:kaomoji		tag=kaomoji,tag=dev,tag=dev
-かおもじ	¯\\_(ツ)_/¯	symbol:kaomoji	マージ後	lang=JA-jp,tag=fun,tag=dev
+かおもじ	¯\\_(ツ)_/¯	symbol:kaomoji	tag=kaomoji,tag=dev,tag=dev
+かおもじ	¯\\_(ツ)_/¯	symbol:kaomoji	lang=JA-jp,tag=fun,tag=dev,annotation=マージ後
 
 # 5. BCP 47 スクリプト・地域の大文字小文字正規化
-たいわん	臺灣	proper:place		lang=zh-hant-tw
+たいわん	臺灣	proper:place	lang=zh-hant-tw
 
 # 6. 不正な BCP 47 タグおよび word_lang=* は行エラーでスキップ（警告3件）
-ふせい1	単語	noun		lang=123
-ふせい2	単語	noun		word_lang=*
-ふせい3	単語	noun		word_lang=123
+ふせい1	単語	noun	lang=123
+ふせい2	単語	noun	word_lang=*
+ふせい3	単語	noun	word_lang=123

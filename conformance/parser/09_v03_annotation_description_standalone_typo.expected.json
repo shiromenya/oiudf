@@ -1,0 +1,83 @@
+{
+  "directives": {
+    "oiudf": "0.3",
+    "lang": "ja-JP"
+  },
+  "entries": [
+    {
+      "reading": "はな",
+      "word": "花",
+      "pos": "noun",
+      "flags": {
+        "annotation": "植物",
+        "description": "植物の生殖器官で,色や香りを持つもの"
+      }
+    },
+    {
+      "reading": "はな",
+      "word": "鼻",
+      "pos": "noun",
+      "flags": {
+        "annotation": "器官",
+        "description": "顔の中央にあり呼吸や嗅覚をつかさどる器官"
+      }
+    },
+    {
+      "reading": "かみ",
+      "word": "紙",
+      "pos": "noun",
+      "flags": {
+        "description": "植物繊維をすいて薄く平らにしたもの"
+      }
+    },
+    {
+      "reading": "かみ",
+      "word": "髪",
+      "pos": "noun",
+      "flags": {
+        "annotation": "毛髪"
+      }
+    },
+    {
+      "reading": "あし",
+      "word": "蘆",
+      "pos": "noun",
+      "flags": {
+        "standalone_only": true,
+        "annotation": "イネ科の多年草"
+      }
+    },
+    {
+      "reading": "わーい",
+      "word": "ヽ(^o^)ノ",
+      "pos": "symbol:kaomoji",
+      "flags": {
+        "standalone_only": true
+      }
+    },
+    {
+      "reading": "えがお",
+      "word": "(^_^)",
+      "pos": "symbol:kaomoji",
+      "flags": {}
+    },
+    {
+      "reading": "にやりーいこーる",
+      "word": "ニアリーイコール",
+      "pos": "noun",
+      "flags": {
+        "typo_correction": true,
+        "annotation": "誤記訂正"
+      }
+    },
+    {
+      "reading": "ぶれすれっど",
+      "word": "ブレスレット",
+      "pos": "noun",
+      "flags": {
+        "typo_correction": true
+      }
+    }
+  ],
+  "warning_count": 6
+}

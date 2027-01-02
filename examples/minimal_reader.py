@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Minimal OIUDF v0.2 reader example (~85 lines, standard library only).
+"""Minimal OIUDF v0.3 reader example (~85 lines, standard library only).
 
-Demonstrates the minimum code an IME needs to read canonical OIUDF files.
+Demonstrates the minimum code an IME needs to read canonical OIUDF v0.3 files
+(max 4 columns: reading, word, pos, flags).
 For full strict validation and formatting, see tools/oiudf.py.
 Licensed under CC0 1.0 Universal.
 """
@@ -54,28 +55,26 @@ def read_oiudf(path: Path) -> tuple[dict[str, object], Iterator[dict[str, object
     else:
         data_start = len(lines)
 
-    if directives.get("oiudf") != "0.2":
-        raise ValueError(f"Expected #@oiudf 0.2, got {directives.get('oiudf')!r}")
+    if directives.get("oiudf") != "0.3":
+        raise ValueError(f"Expected #@oiudf 0.3, got {directives.get('oiudf')!r}")
 
     def _entries() -> Iterator[dict[str, object]]:
         for line in lines[data_start:]:
             if not line or line.strip(" \u3000") == "" or line.startswith("#"):
                 continue
             cols = line.split("\t")
-            if not (2 <= len(cols) <= 5):
+            if not (2 <= len(cols) <= 4):
                 continue
             reading = unicodedata.normalize("NFC", unescape(cols[0]))
             word = unescape(cols[1])
             pos = cols[2] if len(cols) > 2 and cols[2] else "noun"
-            comment = unescape(cols[3]) if len(cols) > 3 else ""
-            raw_flags = cols[4] if len(cols) > 4 else ""
+            raw_flags = cols[3] if len(cols) > 3 else ""
             if not reading or not word:
                 continue
             yield {
                 "reading": reading,
                 "word": word,
                 "pos": pos,
-                "comment": comment,
                 "raw_flags": raw_flags,
             }
 

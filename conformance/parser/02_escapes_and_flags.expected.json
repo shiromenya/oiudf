@@ -1,48 +1,46 @@
 {
   "directives": {
-    "oiudf": "0.2"
+    "oiudf": "0.3"
   },
   "entries": [
     {
       "reading": "#",
       "word": "♯",
       "pos": "symbol",
-      "comment": "音楽記号",
-      "flags": {}
+      "flags": {
+        "annotation": "音楽記号"
+      }
     },
     {
       "reading": "#include",
       "word": "#include <stdio.h>",
       "pos": "snippet",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "かいぎょう",
       "word": "1行目\n2行目\tタブ\rCR",
       "pos": "snippet",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "ぱす",
       "word": "C:\\Users\\demo\\new",
       "pos": "snippet",
-      "comment": "",
       "flags": {}
     },
     {
       "reading": "すぺーす",
       "word": "  leading and trailing  ",
       "pos": "snippet",
-      "comment": " 前後スペース ",
-      "flags": {}
+      "flags": {
+        "annotation": " 前後スペース "
+      }
     },
     {
       "reading": "よくせい1",
       "word": "抑制A",
       "pos": "noun",
-      "comment": "",
       "flags": {
         "suppress": true
       }
@@ -51,7 +49,6 @@
       "reading": "よくせい2",
       "word": "抑制B",
       "pos": "noun",
-      "comment": "",
       "flags": {
         "suppress": true
       }
@@ -60,7 +57,6 @@
       "reading": "きょうぞん",
       "word": "一時ミュート語",
       "pos": "noun",
-      "comment": "",
       "flags": {
         "suppress": true,
         "suggest_only": true,
@@ -70,8 +66,7 @@
     {
       "reading": "ふくごう",
       "word": "Test",
-      "pos": "noun:alphabet",
-      "comment": "",
+      "pos": "noun",
       "flags": {
         "cost": 0,
         "lang": "en-US",

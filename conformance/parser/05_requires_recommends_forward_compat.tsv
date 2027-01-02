@@ -1,7 +1,7 @@
-#@oiudf 0.3
-#@oiudf-requires 0.2
-#@oiudf-recommends 0.3
+#@oiudf 0.4
+#@oiudf-requires 0.3
+#@oiudf-recommends 0.4
 #@future-meta 互換モードでは警告を出して無視される
 
 しんしょうひん	NewItem	proper:future-sub
-みらいふらぐ	未来語	noun		cost=1000,future_flag=abc
+みらいふらぐ	未来語	noun	cost=1000,future_flag=abc
