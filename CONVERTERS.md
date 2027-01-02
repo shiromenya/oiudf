@@ -8,7 +8,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 
 ## 1. 対応フォーマットと対象外フォーマット
 
-### `v0.2` 正式対応フォーマット
+### `v0.3` 正式対応フォーマット
 
 | 識別子 (`--from` / `--to`) | 対象IME | 標準文字コード | ヘッダ・コメント | 列構成（タブ区切り） |
 | :--- | :--- | :--- | :--- | :--- |
@@ -16,7 +16,7 @@ OIUDF パーサー本体は既存フォーマットを直接読み込まない�
 | `msime` | Microsoft IME（テキスト辞書） | UTF-16LE（BOM付）または Shift_JIS (`cp932`) / UTF-8 | `!` 始まりヘッダ・コメント | `reading \t word \t pos [\t comment]` |
 | `gboard` | Gboard（単語リスト `dictionary.txt`） | UTF-8 | `# Gboard Dictionary version:1` または `version:2` | v1: `shortcut \t word \t lang`<br>v2: `shortcut \t word \t lang \t pos` |
 
-### `v0.2` 対象外フォーマット（Out of Scope）
+### `v0.3` 対象外フォーマット（Out of Scope）
 
 以下のフォーマットは本バージョンの標準コンバーターの対象外とし、入力形式を自動推測して読み込むことは行わない（将来個別のコンバーター仕様として追加可能）：
 * **ATOK**（`!!ATOK_TANGO_TEXT_HEADER_1`、UTF-16LE / Shift_JIS、5列目以降の自動置換・置換候補列を持つ形式）

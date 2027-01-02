@@ -12,7 +12,7 @@ OIUDF `v0.3-draft` は、**単一の厳格な正規形式（Canonical Format・�
 * **型付きフラグと数値コスト**：`suppress`、`suggest_only`、`standalone_only`、`typo_correction`、`cost=0..10000`、`lang`、`word_lang`、`tag`（複数可）、`annotation`（短い注釈）、`description`（長い説明）、および `x-<vendor>-*` 独自拡張。
 * **独立した既存形式コンバーター**：Mozc（Google日本語入力）・MS-IME・Gboard との完全な品詞対応表および情報欠落の退避（`x-<format>-pos`）・警告機構を別仕様として定義。
 
-*English Summary: OIUDF (Open IME User Dictionary Format) defines a strict, UTF-8, TSV-based canonical user dictionary format (`#@oiudf 0.2`) with ASCII hierarchical POS identifiers, typed flags (`suppress`, `suggest_only`, numeric `cost=0..10000`, BCP 47 `lang`, `tag`, and `x-<vendor>-*`), paired with explicit, loss-aware converters for Mozc, MS-IME, and Gboard.*
+*English Summary: OIUDF (Open IME User Dictionary Format) defines a strict, UTF-8, max-4-column TSV canonical user dictionary format (`#@oiudf 0.3`) with ASCII hierarchical POS identifiers, typed flags (`suppress`, `suggest_only`, `standalone_only`, `typo_correction`, numeric `cost=0..10000`, BCP 47 `lang`/`word_lang`, `tag`, `annotation`, `description`, and `x-<vendor>-*`), paired with explicit, loss-aware converters for Mozc, MS-IME, and Gboard.*
 
 ## クイック例
 
@@ -42,7 +42,7 @@ push	push	noun:sahen	word_lang=en-US
 
 ## リポジトリ構成
 
-* [`SPEC.md`](./SPEC.md) — OIUDF `v0.2-draft` 正規形式仕様書
+* [`SPEC.md`](./SPEC.md) — OIUDF `v0.3-draft` 正規形式仕様書
 * [`CONVERTERS.md`](./CONVERTERS.md) — 既存IME形式（Mozc / MS-IME / Gboard）相互変換仕様書
 * [`examples/`](./examples/) — サンプル辞書（正規 OIUDF・Mozc・Gboard）および最小リーダー実装（[`minimal_reader.py`](./examples/minimal_reader.py)）
 * [`conformance/`](./conformance/) — 適合テストスイート（`parser/` 正規パーサー検証用、`converters/` 変換器検証用）
